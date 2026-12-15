@@ -14,6 +14,7 @@ import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_typography.dart';
 import '../../core/utils/expense_utils.dart';
 import '../../core/utils/formatters.dart';
+import '../../core/widgets/draft_restore_banner.dart';
 import 'scan_review_sheets.dart';
 import 'scan_review_widgets.dart';
 
@@ -28,6 +29,10 @@ import 'scan_review_widgets.dart';
 ///
 /// 확정하면 [PartyController.addExpense]로 그 모임에 [Expense]와 [ExpenseItem]을
 /// 저장하고 화면을 닫는다. 저장 전에는 아무것도 바뀌지 않는다.
+///
+/// 고친 내용은 250ms 쉬는 순간과 화면을 닫는 순간에 그 모임의 검수 초안으로
+/// 저장된다(`DraftRepository`). 새 사진 없이 다시 들어오면(프리셋·이어쓰기) 초안을
+/// 되살리고 상단에 안내 배너를 띄우며, 저장을 마치면 초안을 지운다.
 class ScanReviewScreen extends StatefulWidget {
   const ScanReviewScreen({
     super.key,
@@ -94,6 +99,21 @@ class _ScanReviewScreenState extends State<ScanReviewScreen> {
   /// 스캔 실패 안내(다시 시도할 수 있다).
   String? _scanError;
 
+  /// 초안 저장소를 잡을 때 쓴다 — `dispose`에서는 `context`를 다시 볼 수 없다.
+  PartyController? _controller;
+
+  /// 디바운스 타이머 — 마지막 수정에서 250ms 쉬면 저장한다.
+  Timer? _saveTimer;
+
+  /// 사용자가 검수 값을 한 번이라도 고쳤는지 — 안 고친 화면은 초안으로 남기지 않는다.
+  bool _dirty = false;
+
+  /// 저장된 초안을 되살렸는지(상단 배너·새로 시작).
+  bool _restoredDraft = false;
+
+  /// 저장을 마치고 닫는 중인지 — 이탈 저장이 방금 지운 초안을 되살리지 않게 한다.
+  bool _completed = false;
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
@@ -105,6 +125,19 @@ class _ScanReviewScreenState extends State<ScanReviewScreen> {
       return;
     }
     _initialized = true;
+    _controller = PartyScope.maybeOf(context);
+    // 새 사진·새 인식 결과가 있으면 그 값을 쓴다. 없을 때만(프리셋·이어쓰기)
+    // 저장된 초안을 먼저 살펴본다.
+    final bool hasNewScan = widget.imageBytes != null || widget.result != null;
+    if (!hasNewScan) {
+      final ScanDraft? stored = _controller?.scanDraft(widget.partyId);
+      if (stored != null) {
+        stored.syncMembers(party.memberIds);
+        _draft = stored;
+        _restoredDraft = true;
+        return;
+      }
+    }
     if (widget.result != null) {
       _applyResult(party, widget.result!);
       return;
@@ -162,6 +195,9 @@ class _ScanReviewScreenState extends State<ScanReviewScreen> {
 
   @override
   void dispose() {
+    // 화면을 닫는 순간의 검수 값을 그대로 남긴다(뒤로 가기·취소 모두 여기로 온다).
+    _persistNow();
+    _saveTimer?.cancel();
     for (final TextEditingController controller in _nameControllers.values) {
       controller.dispose();
     }
@@ -180,6 +216,49 @@ class _ScanReviewScreenState extends State<ScanReviewScreen> {
   /// 프록시 클라이언트 — 주입이 없으면 빌드 환경 변수를 읽는다(미설정이면 데모).
   ReceiptProxyClient get _client =>
       widget.client ?? ReceiptProxyClient.fromEnvironment();
+
+  /// 검수 값을 고칠 때마다 부른다 — 잠기 저장하고 이탈 저장의 대상으로 표시한다.
+  void _touch() {
+    _dirty = true;
+    _scheduleSave();
+  }
+
+  /// 수정이 끝나면 잠기 저장한다 — 타자마다 파일을 쓰지 않게 250ms 디바운스.
+  void _scheduleSave() {
+    _saveTimer?.cancel();
+    if (_completed) {
+      return;
+    }
+    _saveTimer = Timer(const Duration(milliseconds: 250), _persistNow);
+  }
+
+  /// 지금 검수 상태를 초안으로 저장한다.
+  void _persistNow() {
+    _saveTimer?.cancel();
+    _saveTimer = null;
+    final PartyController? controller = _controller;
+    final ScanDraft? draft = _draft;
+    if (_completed || !_dirty || controller == null || draft == null) {
+      return;
+    }
+    unawaited(controller.saveScanDraft(widget.partyId, draft));
+  }
+
+  /// `새로 시작` — 저장된 초안을 지우고 새 영수증(프리셋) 상태로 돌린다.
+  void _clearDraft(Party party) {
+    _saveTimer?.cancel();
+    _saveTimer = null;
+    final PartyController? controller = _controller;
+    if (controller != null) {
+      unawaited(controller.clearScanDraft(widget.partyId));
+    }
+    setState(() {
+      _restoredDraft = false;
+      _dirty = false;
+      _scanError = null;
+      _applyResult(party, ScanPresets.demoReceipt());
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -236,6 +315,16 @@ class _ScanReviewScreenState extends State<ScanReviewScreen> {
               child: ListView(
                 padding: const EdgeInsets.fromLTRB(20, 2, 20, 20),
                 children: <Widget>[
+                  if (_restoredDraft) ...<Widget>[
+                    DraftRestoreBanner(
+                      key: const Key('scan-draft-banner'),
+                      message: '작성 중이던 영수증 검수를 불러왔어요',
+                      clearKey: const Key('scan-draft-clear'),
+                      clearLabel: '새로 시작',
+                      onClear: () => _clearDraft(party),
+                    ),
+                    const SizedBox(height: 11),
+                  ],
                   ReceiptPreviewCard(
                     imageBytes: widget.imageBytes,
                     storeName: draft.storeName,
@@ -256,6 +345,7 @@ class _ScanReviewScreenState extends State<ScanReviewScreen> {
                     onNameChanged: (int index, String value) {
                       _draft?.renameItem(index, value);
                       setState(() {});
+                      _touch();
                     },
                     onAmountChanged: (int index, String value) {
                       final double parsed =
@@ -263,12 +353,15 @@ class _ScanReviewScreenState extends State<ScanReviewScreen> {
                           0;
                       _draft?.setLineAmount(index, parsed);
                       setState(() {});
+                      _touch();
                     },
                     onEditItem: (int index) => _editItem(index),
                     onEditParticipants: (int index) =>
                         _editParticipants(party, index),
-                    onToggleSplit: (bool itemized) =>
-                        setState(() => _draft?.setItemized(itemized)),
+                    onToggleSplit: (bool itemized) {
+                      setState(() => _draft?.setItemized(itemized));
+                      _touch();
+                    },
                     onAddItem: () => _addItem(),
                   ),
                   ScanTotalCard(
@@ -358,6 +451,7 @@ class _ScanReviewScreenState extends State<ScanReviewScreen> {
       return;
     }
     setState(() => _draft?.storeName = name.trim());
+    _touch();
   }
 
   Future<void> _editItem(int index) async {
@@ -384,6 +478,7 @@ class _ScanReviewScreenState extends State<ScanReviewScreen> {
         ..setQuantity(index, edit.quantity)
         ..setUnitAmount(index, edit.unitAmount);
     });
+    _touch();
   }
 
   /// 품목을 하나 더하고 바로 수정 시트를 연다(이름·단가를 적게).
@@ -394,6 +489,7 @@ class _ScanReviewScreenState extends State<ScanReviewScreen> {
     }
     final ScanDraftItem added = draft.addItem();
     setState(() {});
+    _touch();
     final int index = draft.items.indexOf(added);
     if (index >= 0) {
       await _editItem(index);
@@ -416,6 +512,7 @@ class _ScanReviewScreenState extends State<ScanReviewScreen> {
       return;
     }
     setState(() => _draft?.setItemParticipants(index, picked.toSet()));
+    _touch();
   }
 
   Future<void> _pickPayer(Party party) async {
@@ -434,6 +531,7 @@ class _ScanReviewScreenState extends State<ScanReviewScreen> {
     setState(() {
       _draft?.payerMemberId = picked == 'pool' ? null : picked;
     });
+    _touch();
   }
 
   Future<void> _pickRound(Party party) async {
@@ -456,6 +554,7 @@ class _ScanReviewScreenState extends State<ScanReviewScreen> {
       return;
     }
     setState(() => _draft?.roundLabel = picked);
+    _touch();
   }
 
   Future<void> _pickCurrency(Party party) async {
@@ -476,6 +575,7 @@ class _ScanReviewScreenState extends State<ScanReviewScreen> {
       return;
     }
     setState(() => _draft?.setCurrency(picked, party: party));
+    _touch();
   }
 
   void _cancel() {
@@ -515,6 +615,10 @@ class _ScanReviewScreenState extends State<ScanReviewScreen> {
       id: 'e-${DateTime.now().microsecondsSinceEpoch}',
     );
     await controller.addExpense(party: current, expense: expense);
+    // 저장을 마쳤으면 이 모임의 검수 초안은 필요 없다 — 이탈 저장이 되살리지 않게 먼저 막는다.
+    _completed = true;
+    _saveTimer?.cancel();
+    await controller.clearScanDraft(widget.partyId);
     if (!mounted) {
       return;
     }

@@ -1,6 +1,8 @@
 import 'package:flutter/foundation.dart';
 
 import '../models/models.dart';
+import '../scan/scan_draft.dart';
+import '../storage/draft_repository.dart';
 import '../storage/party_repository.dart';
 
 /// 모임 목록 상태 — 저장소를 읽어 화면에 흘려보내고, 화면의 변경을 다시 저장한다.
@@ -10,12 +12,20 @@ import '../storage/party_repository.dart';
 ///
 /// 모임을 바꾸면 [notifyListeners]가 불려 홈 카드·모임 상세·정산 요약이 같은 값으로
 /// 즉시 다시 그려진다(참여자 토글 → 상단 요약 재계산).
+///
+/// 작성 중인 초안(메모·영수증 검수)은 [DraftRepository]에 따로 두고, 목록을 다시
+/// 그릴 이유가 아니므로 [notifyListeners]를 부르지 않는다.
 class PartyController extends ChangeNotifier {
-  PartyController(this._repository);
+  PartyController(this._repository, {DraftRepository? drafts})
+    : _drafts = drafts ?? DraftRepository.memory();
 
   final PartyRepository _repository;
+  final DraftRepository _drafts;
   bool _isReady = false;
   int _idSeed = 0;
+
+  /// 작성 중인 초안 저장소 — 화면이 임시 저장·복구에 쓴다.
+  DraftRepository get drafts => _drafts;
 
   /// 저장소를 다 읽었는지.
   bool get isReady => _isReady;
@@ -50,9 +60,32 @@ class PartyController extends ChangeNotifier {
   /// 저장소를 읽는다. 실패해도 앱은 뜬다(샘플 또는 빈 목록).
   Future<void> load() async {
     await _repository.load();
+    await _drafts.load();
     _isReady = true;
     notifyListeners();
   }
+
+  /// 그 모임의 메모 초안. 없으면 null.
+  MemoDraft? memoDraft(String partyId) => _drafts.memoDraft(partyId);
+
+  /// 그 모임의 영수증 검수 초안. 없으면 null.
+  ScanDraft? scanDraft(String partyId) => _drafts.scanDraft(partyId);
+
+  /// 메모 초안을 저장한다(빈 초안이면 지운다).
+  Future<void> saveMemoDraft(String partyId, MemoDraft draft) =>
+      _drafts.saveMemoDraft(partyId, draft);
+
+  /// 영수증 검수 초안을 저장한다.
+  Future<void> saveScanDraft(String partyId, ScanDraft draft) =>
+      _drafts.saveScanDraft(partyId, draft);
+
+  /// 메모 초안을 지운다(저장 완료·초안 비우기).
+  Future<void> clearMemoDraft(String partyId) =>
+      _drafts.clearMemoDraft(partyId);
+
+  /// 영수증 검수 초안을 지운다(저장 완료·초안 비우기).
+  Future<void> clearScanDraft(String partyId) =>
+      _drafts.clearScanDraft(partyId);
 
   /// 새 모임을 만든다. 인원 이름은 공백을 정리하고 빈 줄은 버린다.
   Future<Party> createParty({
@@ -167,8 +200,9 @@ class PartyController extends ChangeNotifier {
     );
   }
 
-  /// 모임을 지운다.
+  /// 모임을 지운다 — 그 모임에 붙은 작성 중 초안도 함께 지운다.
   Future<void> deleteParty(String partyId) async {
+    await _drafts.clearParty(partyId);
     await _repository.delete(partyId);
     notifyListeners();
   }

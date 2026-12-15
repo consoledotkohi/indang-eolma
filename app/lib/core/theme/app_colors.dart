@@ -37,6 +37,9 @@ abstract final class AppColors {
   /// 인원 칩 미선택 배경
   static const Color chipBg = Color(0xFFF2F4F6);
 
+  /// 주액센트 연한 테두리 (초안 복구 배너)
+  static const Color primaryLine = Color(0xFFCFE4FF);
+
   /// 주의 문구 테두리
   static const Color amberLine = Color(0xFFFBE3B0);
 

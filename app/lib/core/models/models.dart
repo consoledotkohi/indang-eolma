@@ -9,6 +9,7 @@ export 'currency.dart';
 export 'expense.dart';
 export 'json_utils.dart';
 export 'member.dart';
+export 'memo_draft.dart';
 export 'party.dart';
 export 'rate_mode.dart';
 export 'rounding_unit.dart';

@@ -23,7 +23,7 @@
 |---|---|---|
 | 플랫폼 · UI | Flutter 3.50 (Material 3 커스텀 테마) | 한 코드베이스로 iOS/Android 동시 출시, 정산 카드 위젯을 `RepaintBoundary`로 그대로 PNG 변환 |
 | 상태 관리 | Flutter 내장 `ChangeNotifier` + `InheritedNotifier` | Commit 3의 상태는 "모임 목록"과 "모임 1건 저장"뿐이라 의존성을 더하지 않았다. 복잡해지면 Riverpod으로 올린다 |
-| 로컬 저장 | `dart:io` JSON 파일(`parties.json`) + `path_provider` | 해외에서 데이터가 끊겨도 정산 기록 유지, 차수·지출·참석 내역을 기기 밖으로 보내지 않음. 임시 파일 → rename으로 반쯤 쓰인 파일을 막는다 |
+| 로컬 저장 | `dart:io` JSON 파일(`parties.json` · `drafts.json`) + `path_provider` | 해외에서 데이터가 끊겨도 정산 기록 유지, 차수·지출·참석 내역을 기기 밖으로 보내지 않음. 임시 파일 → rename으로 반쯤 쓰인 파일을 막는다 |
 | 영수증 AI | Gemini 2.5 Flash (Vision) | 영수증 사진 → `{품목, 수량, 단가, 통화, 합계}` JSON 초안, 저장은 사용자 확인 후 |
 | 전송 보안 | TLS 1.3 · EXIF 제거 · 무저장 | 앱 → 프록시 → Gemini 구간 HTTPS, EXIF(위치·기기) 제거 후 전송, 프록시는 요청 즉시 폐기 |
 | 프록시 서버 | Cloudflare Workers | API 키를 앱 밖에 보관, 기기·계정 단위 요청 제한(1일 10회/IP) |
@@ -66,6 +66,7 @@ indang-eolma/
 | 4 | `feat(ui): settlement & share card` | ④ 환율 · 정산 결과 · ⑤ 영수증 이미지 생성 · 공유 |
 | 5 | `feat(scan): receipt proxy & review ui` | ③ 프록시 서버 + EXIF 제거 · 스캔 검수 화면 |
 | 6 | `feat(memo): text memo batch expense parser` | ③-c 메모·문자 일괄 파싱 · 여러 줄 미리보기 · 한 번에 저장 |
+| 7 | `feat(draft): auto-save & restore drafts` | ③-b·③-c 작성 중 자동 임시 저장(`drafts.json`) · 다시 열면 복구 배너 · 저장 완료 시 초안 삭제 |
 
 각 단계는 **변경 내역 보고 → 승인 → 커밋 · 푸시** 순서로 진행합니다.
 
