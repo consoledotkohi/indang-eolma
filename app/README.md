@@ -1,12 +1,14 @@
 # 인당얼마 앱 (Flutter)
 
-인당얼마의 iOS · Android 앱입니다. 프로젝트 소개 · 커밋 로드맵은 저장소 루트의 [README](../README.md), 색 · 타이포 · 컴포넌트 규칙은 [docs/DESIGN_SYSTEM.md](../docs/DESIGN_SYSTEM.md)에 있습니다.
+인당얼마의 iOS · Android · Web 앱입니다. 프로젝트 소개 · 커밋 로드맵은 저장소 루트의 [README](../README.md), 색 · 타이포 · 컴포넌트 규칙은 [docs/DESIGN_SYSTEM.md](../docs/DESIGN_SYSTEM.md)에 있습니다.
 
 ```bash
 flutter pub get
 flutter analyze     # 이슈 0건 유지
 flutter test
-flutter run
+flutter run              # 기기 · 에뮬레이터
+flutter run -d chrome    # 웹
+flutter build web --release
 ```
 
 - Flutter 3.50 / Dart 3.14 기준. Material 3 위젯은 `package:material_ui/material_ui.dart` 에서 가져옵니다.
@@ -20,12 +22,14 @@ lib/
 ├── core/
 │   ├── engine/     정산 엔진(순수 함수)
 │   ├── models/     Party · Member · Expense · SettlementResult
-│   ├── storage/    PartyRepository — parties.json 저장소 · 샘플 모임
+│   ├── storage/    PartyRepository · DraftRepository · AppPrefs — 파일/웹 저장소 · 샘플 모임
 │   ├── state/      PartyController(ChangeNotifier) · PartyScope
 │   ├── theme/      색 · 타이포 · 테마 토큰
 │   ├── utils/      금액 포맷터 · 차수/참여자 헬퍼 · 기준 환율표 · 정산 문구
 │   └── widgets/    카드 · 배지 · 참여자 칩
+├── platform/       앱 시작 묶음(저장소 · 설정) — 모바일 파일 / 웹 localStorage
 ├── features/
+│   ├── onboarding/ ⑥ 최초 실행 가이드 · 진입 게이트
 │   ├── home/       ① 홈 · 새 모임 바텀시트
 │   ├── ledger/     ② 모임 상세 · 지출 추가
 │   ├── settlement/ ④ 정산 결과(환율 3모드 · 절사 · 최소 송금)
@@ -34,7 +38,8 @@ lib/
 ```
 
 - 상태 관리는 Flutter 내장 `ChangeNotifier` + `InheritedNotifier`(`PartyScope`)로 둔다. Commit 3에서 화면이 읽는 상태는 “모임 목록”과 “모임 1건의 JSON 저장” 둘뿐이라 Riverpod 같은 외부 의존성을 더하지 않았다. 화면보다 상태가 복잡해지면(환율 캐시·스트림) 그때 올린다.
-- 저장은 `dart:io` + JSON 파일 하나(`path_provider`의 앱 Documents 폴더). 정산 기록은 기기 밖으로 나가지 않는다. 저장은 임시 파일에 쓴 뒤 rename해서 중간에 앱이 죽어도 파일이 잘리지 않는다.
+- 저장은 모바일에서 `dart:io` + JSON 파일(`path_provider`의 앱 Documents 폴더), 웹에서 `localStorage`. 정산 기록은 기기 밖으로 나가지 않는다. 모바일 저장은 임시 파일에 쓴 뒤 rename해서 중간에 앱이 죽어도 파일이 잘리지 않는다.
+- `dart:io`를 직접 쓰는 파일은 조건부 import로 모바일 · 웹 두 벌을 둔다(`*_io.dart` / `*_web.dart`). 화면 코드는 `party_repository.dart` 같은 입구 파일만 import하고, 어느 구현이 컴파일될지는 빌드 타겟이 정한다.
 - 폰트는 Pretendard OTF 5종을 `assets/fonts/`에 번들한다(SIL OFL 1.1, `assets/fonts/README.md`).
 
 ## ④ · ⑤ 구현 메모 (Commit 4)
@@ -43,3 +48,11 @@ lib/
 - **정산일 환율**은 서버 없이 도는 앱이라 `core/utils/exchange_rates.dart`의 기준 환율표(고시일 `2026.12.15` 상수)를 쓴다. 환율로 계산한 금액에는 언제나 `추정` 앰버 배지와 주의 문구가 붙고, 카드 청구액을 넣으면 `확정` 으로 바뀌며 문구가 사라진다. 네트워크 환율 API를 붙일 때는 이 파일의 표만 교체하면 된다.
 - **공유 미리보기(⑤)** — 영수증 카드를 `RepaintBoundary`로 감싸 `captureBoundaryPng()`(pixelRatio 3)로 PNG 바이트를 굽고, `Documents/indang_eolma/정산영수증-<모임>-<날짜>.png`로 저장한다. 정산 문구는 `SettlementText.receipt()`가 만들고 `정산 문구 복사`가 클립보드로 넣는다. `image_gallery_saver`·`share_plus`·카카오 SDK는 아직 붙이지 않았다(플러그인 없이도 테스트로 검증되는 경로를 먼저 만들고, 출시 전에 플랫폼 공유 훅만 끼운다).
 - **총무 계좌**는 영수증 아래 줄을 눌러 바텀시트에서 고친다. 계좌번호는 기기 밖으로 나가지 않고 영수증 · 복사 문구에만 쓴다.
+
+## ⑥ 온보딩 · 웹 타겟 구현 메모 (Commit 8)
+
+- **최초 실행 가이드(⑥)** — `features/onboarding/onboarding_screen.dart`가 3장 스와이프 온보딩(차수별 인원 → 메모 복붙·영수증 검수 → 해외 환율·카톡 공유)을 그린다. `OnboardingGate`가 `AppPrefs.onboardingCompleted`를 보고 첫 화면을 정하고, `건너뛰기`·`인당얼마 시작하기` 모두 완료로 저장한다. 홈 우측 상단 ⚙ 시트의 `사용 가이드 다시 보기`는 완료 여부와 상관없이 같은 화면을 라우트로 띄운다.
+- **가벼운 설정 저장소** — `core/storage/app_prefs.dart`. 모바일은 `Documents/indang_eolma/settings.json`(임시 파일 → rename), 웹은 `localStorage`의 `indang_eolma.settings`. 설정은 JSON 한 벌이라 키만 늘리면 되고, 읽기·쓰기 실패는 앱을 막지 않는다(다음 실행에 가이드가 한 번 더 뜰 뿐).
+- **플랫폼 분기** — `party_repository` · `draft_repository` · `app_prefs` · `receipt_storage` · `receipt_proxy_client` · `main`이 `dart:io`를 직접 쓰던 부분을 `*_io.dart` / `*_web.dart`로 나누고, 입구 파일이 `if (dart.library.js_interop)` 조건부 import·export로 한쪽만 컴파일한다. 목록·초안을 다루는 규칙은 `*_base.dart` 한 곳에만 둬서 두 플랫폼이 같은 JSON 포맷·같은 저장 실패 처리를 쓴다.
+- **웹에서 달라지는 것** — 저장은 `localStorage`, 영수증 PNG는 `<a download>` + `Blob`으로 브라우저 다운로드(`receipt_storage_web.dart`), 프록시 호출은 `fetch`(`receipt_transport_web.dart`). 영수증 전송 실패는 플랫폼마다 예외 타입이 달라 `ReceiptNetworkException`으로 감싸고 안내 문구는 클라이언트가 고른다.
+- **웹 타겟** — `app/web/`은 `flutter create --platforms=web .`로 만들고 `index.html`·`manifest.json`의 제목/설명을 `인당얼마 - 총무 모임 정산·더치페이`로 맞췄다. `flutter build web --release`로 빌드한다.

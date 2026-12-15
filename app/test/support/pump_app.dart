@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:indang_eolma/core/state/party_controller.dart';
+import 'package:indang_eolma/core/storage/app_prefs.dart';
 import 'package:indang_eolma/core/storage/party_repository.dart';
 import 'package:indang_eolma/main.dart';
 import 'package:material_ui/material_ui.dart';
@@ -8,15 +9,24 @@ import 'package:material_ui/material_ui.dart';
 ///
 /// 실제 저장 경로(path_provider)는 위젯 테스트에서 플러그인이 없어 쓸 수 없으므로,
 /// [PartyRepository.memory]로 샘플 모임만 넣고 홈 화면을 띄운다.
+///
+/// [prefs]를 주지 않으면 최초 실행 가이드를 이미 본 상태(`onboardingCompleted: true`)로
+/// 띄워, 온보딩을 확인하는 테스트가 아닌 한 홈 화면에서 시작한다.
 Future<PartyController> pumpApp(
   WidgetTester tester, {
   bool seedSamples = true,
+  AppPrefs? prefs,
 }) async {
   final PartyController controller = PartyController(
     PartyRepository.memory(seedSamples: seedSamples),
   );
   await controller.load();
-  await tester.pumpWidget(IndangEolmaApp(controller: controller));
+  await tester.pumpWidget(
+    IndangEolmaApp(
+      controller: controller,
+      prefs: prefs ?? MemoryAppPrefs(onboardingCompleted: true),
+    ),
+  );
   await tester.pumpAndSettle();
   return controller;
 }

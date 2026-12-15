@@ -1,25 +1,18 @@
-import 'dart:io';
-import 'dart:typed_data';
-
-import 'package:path_provider/path_provider.dart';
+/// 정산 영수증 PNG 저장 — 화면이 쓰는 입구.
+///
+/// 같은 `saveReceiptPng`를 모바일·데스크톱은 앱 Documents 폴더의 파일로
+/// (`receipt_storage_io.dart`), 웹은 브라우저 다운로드로(`receipt_storage_web.dart`)
+/// 구현한다. 웹 빌드에 `dart:io`가 섞이지 않도록 조건부 import로 한쪽만 컴파일한다.
+///
+/// 사진 앨범(네이티브 권한 필요) 대신 앱 폴더·다운로드 폴더에 두고, 카톡 등 다른 앱에는
+/// 사용자가 파일을 골라 붙이거나 [SettlementText]의 문구를 붙여 넣는다.
+library;
 
 import '../../core/utils/formatters.dart';
 
-/// 정산 영수증 PNG를 앱 Documents 폴더에 저장하고 경로를 돌려준다.
-///
-/// 사진 앨범(네이티브 권한 필요) 대신 앱 폴더에 두고, 카톡 등 다른 앱에는 사용자가
-/// 파일을 골라 붙이거나 [SettlementText]의 문구를 붙여 넣는다. 기기 밖으로 나가지 않는다.
-Future<String> saveReceiptPng(
-  Uint8List bytes, {
-  required String fileName,
-}) async {
-  final Directory documents = await getApplicationDocumentsDirectory();
-  final Directory directory = Directory('${documents.path}/indang_eolma');
-  await directory.create(recursive: true);
-  final File file = File('${directory.path}/$fileName');
-  await file.writeAsBytes(bytes, flush: true);
-  return file.path;
-}
+export 'receipt_storage_io.dart'
+    if (dart.library.js_interop) 'receipt_storage_web.dart'
+    show saveReceiptPng;
 
 /// 저장 파일 이름 — `정산영수증-칭다오-2박3일-여행-20261215.png`.
 ///
@@ -37,8 +30,10 @@ String receiptFileName({required String title, required DateTime date}) {
 }
 
 /// 저장 결과 안내에 쓰는 짧은 이름(경로 전체는 너무 길다).
+///
+/// 모바일은 `/`·`\`로 끝나는 경로에서 파일 이름만 남기고, 웹은 이미 파일 이름 하나다.
 String shortFileName(String path) {
-  final int index = path.lastIndexOf(Platform.pathSeparator);
+  final int index = path.lastIndexOf(RegExp(r'[\\/]'));
   return index < 0 ? path : path.substring(index + 1);
 }
 

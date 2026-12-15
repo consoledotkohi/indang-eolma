@@ -1,45 +1,37 @@
-import 'dart:io';
-
 import 'package:material_ui/material_ui.dart';
-import 'package:path_provider/path_provider.dart';
 
 import 'core/state/party_controller.dart';
 import 'core/state/party_scope.dart';
-import 'core/storage/draft_repository.dart';
-import 'core/storage/party_repository.dart';
+import 'core/storage/app_prefs.dart';
 import 'core/theme/app_theme.dart';
-import 'features/home/home_screen.dart';
+import 'features/onboarding/onboarding_gate.dart';
+import 'platform/app_services.dart';
 
+/// 앱 진입점 — 저장소는 플랫폼에 맞게 `platform/app_services.dart`가 고른다.
+///
+/// 저장 폴더(모바일)와 `localStorage`(웹) 중 어느 쪽도 실패로 앱을 막지 않는다:
+/// 저장소는 메모리로 물러나고 화면은 그대로 뜬다.
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  final Directory directory = await _storageDirectory();
-  final PartyController controller = PartyController(
-    PartyRepository(file: File('${directory.path}/parties.json')),
-    drafts: DraftRepository(file: File('${directory.path}/drafts.json')),
+  final AppServices services = await createAppServices();
+  runApp(
+    IndangEolmaApp(controller: services.controller, prefs: services.prefs),
   );
-  await controller.load();
-  runApp(IndangEolmaApp(controller: controller));
-}
-
-/// 모임·초안 JSON을 둘 폴더 — 앱 Documents 폴더 안 `indang_eolma/`.
-///
-/// 경로를 못 얻는 환경(플러그인이 없는 데스크톱 러너 등)에서는 임시 폴더로 물러난다.
-/// 어느 쪽이든 기기 밖으로 나가지 않는다.
-Future<Directory> _storageDirectory() async {
-  try {
-    final Directory documents = await getApplicationDocumentsDirectory();
-    return Directory('${documents.path}/indang_eolma');
-  } on Exception {
-    return Directory('${Directory.systemTemp.path}/indang_eolma');
-  }
 }
 
 /// 인당얼마 — 총무 모임 정산·더치페이.
 class IndangEolmaApp extends StatelessWidget {
-  const IndangEolmaApp({super.key, required this.controller});
+  const IndangEolmaApp({
+    super.key,
+    required this.controller,
+    required this.prefs,
+  });
 
   /// 모임 목록 상태(저장소 포함).
   final PartyController controller;
+
+  /// 앱 설정 — 첫 실행 가이드를 이미 봤는지 판단한다.
+  final AppPrefs prefs;
 
   @override
   Widget build(BuildContext context) {
@@ -51,7 +43,7 @@ class IndangEolmaApp extends StatelessWidget {
         // 기획서 v1.1: 라이트 모드 고정. 기기 다크 모드 설정을 따르지 않는다.
         theme: AppTheme.light,
         themeMode: ThemeMode.light,
-        home: const HomeScreen(),
+        home: OnboardingGate(prefs: prefs),
       ),
     );
   }

@@ -3,7 +3,8 @@ import 'package:flutter/foundation.dart';
 import '../models/models.dart';
 import '../scan/scan_draft.dart';
 import '../storage/draft_repository.dart';
-import '../storage/party_repository.dart';
+import '../storage/draft_repository_base.dart';
+import '../storage/party_repository_base.dart';
 
 /// 모임 목록 상태 — 저장소를 읽어 화면에 흘려보내고, 화면의 변경을 다시 저장한다.
 ///
@@ -16,16 +17,19 @@ import '../storage/party_repository.dart';
 /// 작성 중인 초안(메모·영수증 검수)은 [DraftRepository]에 따로 두고, 목록을 다시
 /// 그릴 이유가 아니므로 [notifyListeners]를 부르지 않는다.
 class PartyController extends ChangeNotifier {
-  PartyController(this._repository, {DraftRepository? drafts})
+  PartyController(this._repository, {DraftRepositoryBase? drafts})
     : _drafts = drafts ?? DraftRepository.memory();
 
-  final PartyRepository _repository;
-  final DraftRepository _drafts;
+  /// 모임 저장소 — 파일(모바일)·localStorage(웹) 어느 쪽이든 받도록 공통 타입으로 둔다.
+  final PartyRepositoryBase _repository;
+
+  /// 초안 저장소 — 플랫폼 구현을 가리지 않도록 공통 타입으로 둔다.
+  final DraftRepositoryBase _drafts;
   bool _isReady = false;
   int _idSeed = 0;
 
   /// 작성 중인 초안 저장소 — 화면이 임시 저장·복구에 쓴다.
-  DraftRepository get drafts => _drafts;
+  DraftRepositoryBase get drafts => _drafts;
 
   /// 저장소를 다 읽었는지.
   bool get isReady => _isReady;

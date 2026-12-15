@@ -9,6 +9,7 @@ import '../../core/theme/app_typography.dart';
 import '../../core/widgets/app_card.dart';
 import '../ledger/ledger_screen.dart';
 import '../memo_import/memo_import_screen.dart';
+import '../onboarding/onboarding_screen.dart';
 import '../scan_review/scan_review_screen.dart';
 import 'new_party_sheet.dart';
 import 'party_summary_card.dart';
@@ -299,6 +300,57 @@ class HomeScreen extends StatelessWidget {
                 const SizedBox(height: 16),
                 Text('설정', style: AppTypography.title),
                 const SizedBox(height: 8),
+                // 최초 실행 가이드를 다시 보고 싶을 때 — 저장된 완료 여부와 상관없이
+                // 시트를 닫고 온보딩을 한 번 더 띄운다(끝나면 이 화면으로 돌아온다).
+                InkWell(
+                  key: const Key('settings-replay-onboarding'),
+                  borderRadius: BorderRadius.circular(12),
+                  onTap: () {
+                    Navigator.of(sheetContext).pop();
+                    Navigator.of(context).push<void>(
+                      MaterialPageRoute<void>(
+                        builder: (BuildContext routeContext) =>
+                            const OnboardingScreen(),
+                      ),
+                    );
+                  },
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 12),
+                    child: Row(
+                      children: <Widget>[
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: <Widget>[
+                              Text(
+                                '사용 가이드 다시 보기',
+                                style: AppTypography.bodyStrong,
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                '3장으로 보는 정산 방법',
+                                style: AppTypography.captionSm.copyWith(
+                                  color: AppColors.textTertiary,
+                                  fontWeight: FontWeight.w500,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const Icon(
+                          Icons.chevron_right,
+                          size: 20,
+                          color: AppColors.textTertiary,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                const Divider(
+                  height: 1,
+                  thickness: 1,
+                  color: AppColors.divider,
+                ),
                 InkWell(
                   borderRadius: BorderRadius.circular(12),
                   onTap: () async {

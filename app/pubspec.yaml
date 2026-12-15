@@ -14,6 +14,8 @@ dependencies:
   flutter_svg: ^2.6.0
   # 모임 JSON을 기기 Documents 폴더에 저장하기 위한 경로 조회 (Flutter 1st-party 플러그인).
   path_provider: ^2.1.6
+  # 웹 타겟의 localStorage·fetch·Blob(브라우저 API)을 dart:io 없이 부르기 위한 패키지.
+  web: ^1.1.2
 
 dev_dependencies:
   flutter_test:

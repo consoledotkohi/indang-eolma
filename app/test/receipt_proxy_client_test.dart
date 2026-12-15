@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -259,7 +258,7 @@ void main() {
         baseUrl: 'https://proxy.example.workers.dev',
         transport: FakeTransport(
           (FakeTransportCall call) async =>
-              throw const SocketException('no route to host'),
+              throw const ReceiptNetworkException(detail: 'no route to host'),
         ),
       );
       await expectLater(
@@ -269,6 +268,28 @@ void main() {
             (ReceiptProxyException e) => e.message,
             'message',
             '네트워크에 연결할 수 없어요',
+          ),
+        ),
+      );
+    });
+
+    test('서버가 응답을 끝내지 못하면 서버 안내가 된다', () async {
+      final ReceiptProxyClient client = ReceiptProxyClient(
+        baseUrl: 'https://proxy.example.workers.dev',
+        transport: FakeTransport(
+          (FakeTransportCall call) async => throw const ReceiptNetworkException(
+            kind: ReceiptNetworkFailure.server,
+            detail: 'connection closed before full header',
+          ),
+        ),
+      );
+      await expectLater(
+        client.scan(jpegBytes: buildTestJpeg()),
+        throwsA(
+          isA<ReceiptProxyException>().having(
+            (ReceiptProxyException e) => e.message,
+            'message',
+            '영수증 인식 서버에 연결하지 못했어요',
           ),
         ),
       );

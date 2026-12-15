@@ -4,16 +4,20 @@
 /// `POST {baseUrl}/scan` → 정규화된 [ReceiptScanResult].
 ///
 /// 프록시 주소가 없으면(개발·시안 확인) [ScanPresets.demoReceipt]를 돌려준다.
-/// 네트워크 호출은 [ReceiptTransport]로 분리해 두어 테스트에서 갈아끼울 수 있다.
+/// 네트워크 호출은 [ReceiptTransport]로 분리해 두어 테스트에서 갈아끼울 수 있고,
+/// 실제 전송은 모바일 `dart:io`(`receipt_transport_io.dart`)와 브라우저 `fetch`
+/// (`receipt_transport_web.dart`)로 나눠 조건부 import로 고른다.
 library;
 
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io';
 import 'dart:typed_data';
 
 import 'jpeg_exif.dart';
 import 'receipt_scan_result.dart';
+import 'receipt_transport_io.dart'
+    if (dart.library.js_interop) 'receipt_transport_web.dart'
+    as transport_impl;
 import 'scan_presets.dart';
 
 /// 프록시 호출 실패 — 화면은 이 예외의 [message]를 그대로 안내에 쓴다.
@@ -30,6 +34,35 @@ class ReceiptProxyException implements Exception {
   String toString() => 'ReceiptProxyException($statusCode): $message';
 }
 
+/// 전송 계층이 네트워크 때문에 실패했다는 표시.
+///
+/// `dart:io`의 `SocketException`·브라우저의 `fetch` 거부는 플랫폼마다 타입이 달라서,
+/// 전송 계층이 이 예외로 한 번 감싸고 안내 문구는 [ReceiptProxyClient]가 고른다.
+class ReceiptNetworkException implements Exception {
+  const ReceiptNetworkException({
+    this.kind = ReceiptNetworkFailure.unreachable,
+    this.detail = '',
+  });
+
+  /// 실패 종류 — 안내 문구를 가른다.
+  final ReceiptNetworkFailure kind;
+
+  /// 원인 문자열(디버깅용, 화면에는 쓰지 않는다).
+  final String detail;
+
+  @override
+  String toString() => 'ReceiptNetworkException(${kind.name}): $detail';
+}
+
+/// 네트워크 실패 종류.
+enum ReceiptNetworkFailure {
+  /// 연결 자체가 안 됨(오프라인·DNS·CORS 등).
+  unreachable,
+
+  /// 연결은 됐지만 서버가 응답을 끝내지 못함.
+  server,
+}
+
 /// 프록시가 돌려준 원문 응답.
 class ReceiptProxyResponse {
   const ReceiptProxyResponse({required this.statusCode, required this.body});
@@ -41,52 +74,18 @@ class ReceiptProxyResponse {
   final String body;
 }
 
-/// 전송 계층 — 실제 구현은 [IoReceiptTransport], 테스트는 가짜 구현을 쓴다.
+/// 전송 계층 — 실제 구현은 플랫폼 파일(`receipt_transport_io.dart`·`_web.dart`),
+/// 테스트는 가짜 구현을 쓴다.
 abstract interface class ReceiptTransport {
   /// [endpoint]로 JSON 본문을 POST하고 응답 본문을 돌려준다.
+  ///
+  /// 시간이 지나면 `TimeoutException`, 연결이 안 되면 [ReceiptNetworkException]을 던진다.
   Future<ReceiptProxyResponse> post({
     required Uri endpoint,
     required String body,
     required Map<String, String> headers,
     required Duration timeout,
   });
-}
-
-/// `dart:io` HttpClient 기반 전송 — 타임아웃이 지나면 연결을 끊고 예외를 던진다.
-class IoReceiptTransport implements ReceiptTransport {
-  const IoReceiptTransport();
-
-  @override
-  Future<ReceiptProxyResponse> post({
-    required Uri endpoint,
-    required String body,
-    required Map<String, String> headers,
-    required Duration timeout,
-  }) async {
-    final HttpClient client = HttpClient()..connectionTimeout = timeout;
-    try {
-      final HttpClientRequest request = await client
-          .postUrl(endpoint)
-          .timeout(timeout);
-      request.headers.contentType = ContentType.json;
-      for (final MapEntry<String, String> header in headers.entries) {
-        request.headers.set(header.key, header.value);
-      }
-      final List<int> bytes = utf8.encode(body);
-      request.contentLength = bytes.length;
-      request.add(bytes);
-      final HttpClientResponse response = await request.close().timeout(
-        timeout,
-      );
-      final String text = await utf8.decoder
-          .bind(response)
-          .join()
-          .timeout(timeout);
-      return ReceiptProxyResponse(statusCode: response.statusCode, body: text);
-    } finally {
-      client.close(force: true);
-    }
-  }
 }
 
 /// 영수증 파싱 프록시 클라이언트.
@@ -98,7 +97,7 @@ class ReceiptProxyClient {
     this.appToken,
     ReceiptTransport? transport,
   }) : baseUrl = baseUrl.trim(),
-       _transport = transport ?? const IoReceiptTransport();
+       _transport = transport ?? transport_impl.defaultReceiptTransport();
 
   /// 빌드 시 `--dart-define=RECEIPT_PROXY_URL=https://…`로 주소를 넣는다.
   /// 비워 두면 데모 프리셋으로 동작한다(키·서버 없이 화면 확인).
@@ -175,10 +174,11 @@ class ReceiptProxyClient {
       );
     } on TimeoutException {
       throw const ReceiptProxyException('영수증 인식이 응답하지 않아요. 잠시 뒤 다시 시도해 주세요');
-    } on SocketException {
-      throw const ReceiptProxyException('네트워크에 연결할 수 없어요');
-    } on HttpException {
-      throw const ReceiptProxyException('영수증 인식 서버에 연결하지 못했어요');
+    } on ReceiptNetworkException catch (error) {
+      throw ReceiptProxyException(switch (error.kind) {
+        ReceiptNetworkFailure.unreachable => '네트워크에 연결할 수 없어요',
+        ReceiptNetworkFailure.server => '영수증 인식 서버에 연결하지 못했어요',
+      });
     }
 
     return parseResponse(response, fallbackCurrency: currencyHint ?? 'KRW');
