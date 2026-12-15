@@ -13,6 +13,7 @@ import '../../core/utils/expense_utils.dart';
 import '../../core/utils/formatters.dart';
 import '../../core/widgets/app_card.dart';
 import '../../core/widgets/member_chip.dart';
+import '../memo_import/memo_import_screen.dart';
 import '../scan_review/scan_review_screen.dart';
 import '../settlement/settlement_screen.dart';
 import 'add_expense_sheet.dart';
@@ -201,7 +202,8 @@ class _LedgerScreenState extends State<LedgerScreen> {
     await controller.replaceExpense(party: party, expense: updated);
   }
 
-  /// `+ 지출 추가` — 직접 입력이면 바로 저장하고, 영수증 스캔이면 검수 화면을 연다.
+  /// `+ 지출 추가` — 직접 입력이면 바로 저장하고, 영수증 스캔·메모 붙여넣기는
+  /// 해당 화면을 연다.
   Future<void> _addExpense(Party party) async {
     final PartyController controller = PartyScope.of(context);
     final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
@@ -228,6 +230,23 @@ class _LedgerScreenState extends State<LedgerScreen> {
           ..showSnackBar(
             SnackBar(
               content: Text('${scanned.title} 지출을 추가했어요'),
+              behavior: SnackBarBehavior.floating,
+            ),
+          );
+      case AddExpenseMemoRequested():
+        if (!mounted) {
+          return;
+        }
+        final int? added = await Navigator.of(context)
+            .push(MemoImportScreen.route(party.id));
+        if (added == null || !mounted) {
+          return;
+        }
+        messenger
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            SnackBar(
+              content: Text('$added건 지출을 추가했어요'),
               behavior: SnackBarBehavior.floating,
             ),
           );

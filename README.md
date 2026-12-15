@@ -39,8 +39,8 @@ indang-eolma/
 │   ├── lib/
 │   │   ├── core/theme/      # 색 · 타이포 · 테마 토큰 (라이트 모드 전용)
 │   │   ├── core/            # 모델 · 정산 엔진 (Commit 2) · 저장소 · 상태 · 공통 위젯
-│   │   ├── core/scan/      # EXIF 제거 · 프록시 클라이언트 · 검수 상태(③-b)
-│   │   ├── features/        # 홈(①) · 모임 상세(②) · 정산(④) · 공유(⑤) · 영수증 검수(③-b)
+│   │   ├── core/scan/      # EXIF 제거 · 프록시 클라이언트 · 검수 상태(③-b) · 메모 일괄 파서(③-c)
+│   │   ├── features/        # 홈(①) · 모임 상세(②) · 정산(④) · 공유(⑤) · 영수증 검수(③-b) · 메모 일괄(③-c)
 │   │   └── main.dart
 │   ├── assets/icons/        # 오리지널 캐릭터 SVG (동전 · 영수증 · 왕관 · 스파크)
 │   ├── assets/fonts/        # Pretendard OTF 5종 (SIL OFL 1.1)
@@ -65,6 +65,7 @@ indang-eolma/
 | 3 | `feat(ui): home & ledger screens` | ① 홈 목록 · ② 모임 상세(차수별 인원 토글) · 로컬 JSON 저장 · Pretendard 번들 |
 | 4 | `feat(ui): settlement & share card` | ④ 환율 · 정산 결과 · ⑤ 영수증 이미지 생성 · 공유 |
 | 5 | `feat(scan): receipt proxy & review ui` | ③ 프록시 서버 + EXIF 제거 · 스캔 검수 화면 |
+| 6 | `feat(memo): text memo batch expense parser` | ③-c 메모·문자 일괄 파싱 · 여러 줄 미리보기 · 한 번에 저장 |
 
 각 단계는 **변경 내역 보고 → 승인 → 커밋 · 푸시** 순서로 진행합니다.
 

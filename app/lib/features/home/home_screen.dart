@@ -8,6 +8,7 @@ import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_typography.dart';
 import '../../core/widgets/app_card.dart';
 import '../ledger/ledger_screen.dart';
+import '../memo_import/memo_import_screen.dart';
 import '../scan_review/scan_review_screen.dart';
 import 'new_party_sheet.dart';
 import 'party_summary_card.dart';
@@ -161,13 +162,59 @@ class HomeScreen extends StatelessWidget {
       );
   }
 
-  /// 퀵바 — `영수증 스캔`은 검수 화면으로, 나머지는 아직 안내만 띄운다.
+  /// 퀵바 — `영수증 스캔`은 검수 화면, `메모·문자`는 일괄 추가 화면으로 보내고,
+  /// 나머지는 아직 안내만 띄운다.
   Future<void> _onQuickAction(BuildContext context, String label) async {
+    if (label == '메모·문자') {
+      await _openMemoImport(context);
+      return;
+    }
     if (label != '영수증 스캔') {
       _comingSoon(context, label);
       return;
     }
     await _scanReceipt(context);
+  }
+
+  /// 홈에서 메모 일괄 추가 — 진행 중 모임이 하나면 바로, 여럿이면 고르게 한다.
+  ///
+  /// 저장은 일괄 추가 화면이 하므로 여기서는 추가된 건수만 스낵바로 알린다.
+  Future<void> _openMemoImport(BuildContext context) async {
+    final PartyController controller = PartyScope.of(context);
+    final List<Party> parties = controller.inProgress;
+    final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
+    if (parties.isEmpty) {
+      messenger
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          const SnackBar(
+            content: Text('진행 중인 모임이 없어요 · 새 모임을 먼저 만들어 주세요'),
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+      return;
+    }
+
+    final Party? party = parties.length == 1
+        ? parties.first
+        : await showMemoImportPartyPicker(context, parties);
+    if (party == null || !context.mounted) {
+      return;
+    }
+
+    final int? added = await Navigator.of(context)
+        .push(MemoImportScreen.route(party.id));
+    if (added == null) {
+      return;
+    }
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text('$added건 지출을 추가했어요'),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
   }
 
   /// 홈에서 영수증 스캔 — 진행 중 모임이 하나면 바로, 여럿이면 고르게 한다.
@@ -599,11 +646,12 @@ class _QuickBar extends StatelessWidget {
 
   final ValueChanged<String> onTap;
 
-  static const List<(IconData, String)> _items = <(IconData, String)>[
-    (Icons.receipt_long_outlined, '영수증 스캔'),
-    (Icons.credit_card_outlined, '카드 문자'),
-    (Icons.call_split, '1/N 계산'),
-  ];
+  static const List<(IconData, String, String)> _items =
+      <(IconData, String, String)>[
+        (Icons.receipt_long_outlined, '영수증 스캔', 'scan'),
+        (Icons.edit_note_outlined, '메모·문자', 'memo'),
+        (Icons.call_split, '1/N 계산', 'split'),
+      ];
 
   @override
   Widget build(BuildContext context) {
@@ -616,6 +664,7 @@ class _QuickBar extends StatelessWidget {
               Container(width: 1, height: 42, color: AppColors.divider),
             Expanded(
               child: InkWell(
+                key: Key('home-quick-${_items[i].$3}'),
                 borderRadius: BorderRadius.circular(12),
                 onTap: () => onTap(_items[i].$2),
                 child: Padding(

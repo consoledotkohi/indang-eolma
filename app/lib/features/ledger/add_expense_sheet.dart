@@ -26,11 +26,19 @@ final class AddExpenseScanRequested extends AddExpenseOutcome {
   const AddExpenseScanRequested();
 }
 
-/// `+ 지출 추가` 바텀시트 — `직접 입력` / `영수증 스캔` 두 탭.
+/// `메모 붙여넣기` 탭을 골랐다 — 시트를 닫고 메모 일괄 추가 화면으로 넘어간다.
+final class AddExpenseMemoRequested extends AddExpenseOutcome {
+  const AddExpenseMemoRequested();
+}
+
+/// `+ 지출 추가` 바텀시트의 세 갈래 — 직접 입력 / 영수증 스캔 / 메모 붙여넣기.
+enum _ExpenseMode { manual, scan, memo }
+
+/// `+ 지출 추가` 바텀시트 — `직접 입력` / `영수증 스캔` / `메모 붙여넣기` 세 탭.
 ///
 /// 직접 입력은 지출명 · 차수 · 통화·금액 · 결제자 · 참여자를 받아 균등 분할 지출을
-/// 만든다. 영수증 스캔 탭은 검수 화면(③-b)으로 넘긴다 — 품목별 분할·인식 결과
-/// 수정은 그 화면이 맡는다.
+/// 만든다. 영수증 스캔 탭은 검수 화면(③-b)으로, 메모 붙여넣기 탭은 일괄 추가
+/// 화면(③-c)으로 넘긴다 — 품목별 분할·여러 줄 확인은 그 화면이 맡는다.
 class AddExpenseSheet extends StatefulWidget {
   const AddExpenseSheet({super.key, required this.party});
 
@@ -66,8 +74,8 @@ class _AddExpenseSheetState extends State<AddExpenseSheet> {
   late Set<String> _participants;
   String? _error;
 
-  /// `영수증 스캔` 탭을 보고 있는지.
-  bool _scanTab = false;
+  /// 지금 보고 있는 탭 — 직접 입력 · 영수증 스캔 · 메모 붙여넣기.
+  _ExpenseMode _mode = _ExpenseMode.manual;
 
   static const List<String> _currencies = <String>[
     CurrencyCodes.krw,
@@ -151,6 +159,11 @@ class _AddExpenseSheetState extends State<AddExpenseSheet> {
     Navigator.of(context).pop(const AddExpenseScanRequested());
   }
 
+  /// `메모 붙여넣기`로 넘긴다 — 시트를 닫고 호출한 화면이 일괄 추가 화면을 연다.
+  void _requestMemo() {
+    Navigator.of(context).pop(const AddExpenseMemoRequested());
+  }
+
   @override
   Widget build(BuildContext context) {
     final List<String> rounds = orderedRoundLabels(widget.party.expenses);
@@ -178,14 +191,15 @@ class _AddExpenseSheetState extends State<AddExpenseSheet> {
               Text('지출 추가', style: AppTypography.title),
               const SizedBox(height: 16),
               _ExpenseModeTabs(
-                scanning: _scanTab,
-                onChanged: (bool scanning) =>
-                    setState(() => _scanTab = scanning),
+                mode: _mode,
+                onChanged: (_ExpenseMode mode) => setState(() => _mode = mode),
               ),
               const SizedBox(height: 16),
-              if (_scanTab) ...<Widget>[
-                _ScanEntryCard(onTap: _requestScan),
-              ] else ...<Widget>[
+              if (_mode == _ExpenseMode.scan)
+                _ScanEntryCard(onTap: _requestScan)
+              else if (_mode == _ExpenseMode.memo)
+                _MemoEntryCard(onTap: _requestMemo)
+              else ...<Widget>[
                 const _FieldLabel('지출명'),
                 TextField(
                   key: const Key('add-expense-title'),
@@ -451,15 +465,15 @@ class _Pill extends StatelessWidget {
   }
 }
 
-/// `직접 입력 / 영수증 스캔` 탭 — 시트 안에서 두 갈래를 고른다.
+/// `직접 입력 / 영수증 스캔 / 메모 붙여넣기` 탭 — 시트 안에서 세 갈래를 고른다.
 class _ExpenseModeTabs extends StatelessWidget {
-  const _ExpenseModeTabs({required this.scanning, required this.onChanged});
+  const _ExpenseModeTabs({required this.mode, required this.onChanged});
 
-  /// 영수증 스캔 탭이 선택됐는지.
-  final bool scanning;
+  /// 지금 고른 갈래.
+  final _ExpenseMode mode;
 
   /// 탭 변경.
-  final ValueChanged<bool> onChanged;
+  final ValueChanged<_ExpenseMode> onChanged;
 
   @override
   Widget build(BuildContext context) {
@@ -475,16 +489,24 @@ class _ExpenseModeTabs extends StatelessWidget {
             child: _TabButton(
               key: const Key('add-expense-tab-manual'),
               label: '직접 입력',
-              selected: !scanning,
-              onTap: () => onChanged(false),
+              selected: mode == _ExpenseMode.manual,
+              onTap: () => onChanged(_ExpenseMode.manual),
             ),
           ),
           Expanded(
             child: _TabButton(
               key: const Key('add-expense-tab-scan'),
               label: '영수증 스캔',
-              selected: scanning,
-              onTap: () => onChanged(true),
+              selected: mode == _ExpenseMode.scan,
+              onTap: () => onChanged(_ExpenseMode.scan),
+            ),
+          ),
+          Expanded(
+            child: _TabButton(
+              key: const Key('add-expense-tab-memo'),
+              label: '메모 붙여넣기',
+              selected: mode == _ExpenseMode.memo,
+              onTap: () => onChanged(_ExpenseMode.memo),
             ),
           ),
         ],
@@ -596,6 +618,72 @@ class _ScanEntryCard extends StatelessWidget {
               textStyle: AppTypography.button,
             ),
             child: const Text('영수증 스캔'),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// 메모 붙여넣기 탭 — 여러 줄을 한 번에 넣는 화면으로 가는 카드.
+class _MemoEntryCard extends StatelessWidget {
+  const _MemoEntryCard({required this.onTap});
+
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        Container(
+          width: double.infinity,
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 14),
+          decoration: BoxDecoration(
+            color: AppColors.bg,
+            borderRadius: BorderRadius.circular(16),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Text('여러 줄을 한 번에', style: AppTypography.titleSm),
+              const SizedBox(height: 4),
+              Text(
+                '메모나 카드 승인 문자를 붙여넣으면 한 줄을 지출 1건으로 읽어요. '
+                '금액·통화·차수는 저장 전에 고칠 수 있어요.',
+                style: AppTypography.caption.copyWith(
+                  color: AppColors.textTertiary,
+                  height: 1.45,
+                ),
+              ),
+              const SizedBox(height: 10),
+              Text(
+                '붙여넣기  →  줄마다 확인  →  한 번에 저장',
+                style: AppTypography.captionSm.copyWith(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.textTertiary,
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 14),
+        SizedBox(
+          width: double.infinity,
+          height: 54,
+          child: FilledButton(
+            key: const Key('add-expense-memo'),
+            onPressed: onTap,
+            style: FilledButton.styleFrom(
+              backgroundColor: AppColors.primary,
+              foregroundColor: Colors.white,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(16),
+              ),
+              textStyle: AppTypography.button,
+            ),
+            child: const Text('메모 붙여넣기'),
           ),
         ),
       ],

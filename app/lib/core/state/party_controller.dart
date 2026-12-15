@@ -108,6 +108,22 @@ class PartyController extends ChangeNotifier {
     );
   }
 
+  /// 지출 여러 건을 **한 번에** 더한다 — 메모·문자 일괄 추가가 쓴다.
+  ///
+  /// 건마다 [addExpense]를 부르면 `parties.json`을 건수만큼 다시 쓰게 되므로,
+  /// 목록을 한 번에 붙이고 [saveParty]를 한 번만 부른다(원자적 저장 1회).
+  Future<void> addExpenses({
+    required Party party,
+    required List<Expense> expenses,
+  }) {
+    if (expenses.isEmpty) {
+      return Future<void>.value();
+    }
+    return saveParty(
+      party.copyWith(expenses: <Expense>[...party.expenses, ...expenses]),
+    );
+  }
+
   /// 지출 1건을 교체한다(참여자 토글 결과 반영).
   Future<void> replaceExpense({
     required Party party,
