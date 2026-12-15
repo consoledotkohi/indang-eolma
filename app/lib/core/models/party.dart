@@ -127,6 +127,8 @@ class Party {
     return null;
   }
 
+  /// [clearSettledAt]는 "진행 중으로 되돌리기"처럼 값을 지워야 할 때 쓴다
+  /// (`settledAt: null`만으로는 기존 값을 지울 수 없다). [clearLeaderAccount]도 같다.
   Party copyWith({
     String? id,
     String? title,
@@ -134,10 +136,12 @@ class Party {
     List<Member>? members,
     bool? isSettled,
     DateTime? settledAt,
+    bool clearSettledAt = false,
     int? pooledFundKrw,
     List<Expense>? expenses,
     RoundingUnit? roundingUnit,
     Account? leaderAccount,
+    bool clearLeaderAccount = false,
     String? currency,
     RateMode? defaultRateMode,
     double? defaultExchangeRate,
@@ -148,11 +152,13 @@ class Party {
       createdAt: createdAt ?? this.createdAt,
       members: members ?? this.members,
       isSettled: isSettled ?? this.isSettled,
-      settledAt: settledAt ?? this.settledAt,
+      settledAt: clearSettledAt ? null : (settledAt ?? this.settledAt),
       pooledFundKrw: pooledFundKrw ?? this.pooledFundKrw,
       expenses: expenses ?? this.expenses,
       roundingUnit: roundingUnit ?? this.roundingUnit,
-      leaderAccount: leaderAccount ?? this.leaderAccount,
+      leaderAccount: clearLeaderAccount
+          ? null
+          : (leaderAccount ?? this.leaderAccount),
       currency: currency ?? this.currency,
       defaultRateMode: defaultRateMode ?? this.defaultRateMode,
       defaultExchangeRate: defaultExchangeRate ?? this.defaultExchangeRate,

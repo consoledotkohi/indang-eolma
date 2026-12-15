@@ -184,6 +184,8 @@ class Expense {
   /// 품목별 분배 여부.
   bool get isItemized => items.isNotEmpty;
 
+  /// [clearExchangeRate]·[clearKrwOverride]는 값을 지울 때 쓴다 — 예를 들어 카드
+  /// 청구액이 있는 지출을 "정산일 환율"로 되돌리면 청구액을 지우고 환율로 계산한다.
   Expense copyWith({
     String? id,
     String? title,
@@ -191,7 +193,9 @@ class Expense {
     String? currency,
     RateMode? rateMode,
     double? exchangeRate,
+    bool clearExchangeRate = false,
     int? krwOverride,
+    bool clearKrwOverride = false,
     String? roundLabel,
     String? paidByMemberId,
     bool? isFromPool,
@@ -205,8 +209,10 @@ class Expense {
       originalAmount: originalAmount ?? this.originalAmount,
       currency: currency ?? this.currency,
       rateMode: rateMode ?? this.rateMode,
-      exchangeRate: exchangeRate ?? this.exchangeRate,
-      krwOverride: krwOverride ?? this.krwOverride,
+      exchangeRate: clearExchangeRate
+          ? null
+          : (exchangeRate ?? this.exchangeRate),
+      krwOverride: clearKrwOverride ? null : (krwOverride ?? this.krwOverride),
       roundLabel: roundLabel ?? this.roundLabel,
       paidByMemberId: paidByMemberId ?? this.paidByMemberId,
       isFromPool: isFromPool ?? this.isFromPool,

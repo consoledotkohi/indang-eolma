@@ -157,6 +157,27 @@ class PartyController extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// 정산 완료 / 진행 중으로 되돌리기.
+  ///
+  /// 완료로 바꾸면 [Party.settledAt]에 지금 시각을 적고, 되돌리면 그 값을 지운다.
+  /// 홈의 `진행 중`·`완료` 목록과 영수증의 정산 날짜가 이 값을 함께 읽는다.
+  Future<void> setSettled({required Party party, required bool settled}) {
+    return saveParty(
+      settled
+          ? party.copyWith(isSettled: true, settledAt: DateTime.now())
+          : party.copyWith(isSettled: false, clearSettledAt: true),
+    );
+  }
+
+  /// 총무 계좌를 바꾼다. null이면 계좌 표시를 지운다.
+  Future<void> setLeaderAccount({required Party party, Account? account}) {
+    return saveParty(
+      account == null
+          ? party.copyWith(clearLeaderAccount: true)
+          : party.copyWith(leaderAccount: account),
+    );
+  }
+
   /// 시안 확인용 샘플 모임으로 되돌린다.
   Future<void> restoreSamples() async {
     await _repository.resetToSamples();

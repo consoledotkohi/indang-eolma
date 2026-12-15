@@ -209,6 +209,22 @@ abstract final class SettlementEngine {
     return _convert(expense, party, paymentRates, settlementRates).krw;
   }
 
+  /// 지출 1건에 적용되는 환율(1 단위당 원) — [calculate]와 같은 해석 규칙을 쓴다.
+  ///
+  /// 화면이 카드에 `1 CNY = 198.00원`을 그대로 적기 위한 값이다. 원화 지출이나
+  /// 카드 청구액([Expense.krwOverride])으로 덮은 지출은 환율을 쓰지 않으므로 null.
+  static double? resolveRate({
+    required Expense expense,
+    required Party party,
+    Map<String, double> paymentRates = const <String, double>{},
+    Map<String, double> settlementRates = const <String, double>{},
+  }) {
+    if (expense.krwOverride != null || expense.currency == CurrencyCodes.krw) {
+      return null;
+    }
+    return _resolveRate(expense, party, paymentRates, settlementRates);
+  }
+
   /// [total]원을 [count]명에게 균등 분배한다. 잔여 원은 앞 순서부터 1원씩 더 준다.
   ///
   /// 예) 10,000원 ÷ 3명 → `[3334, 3333, 3333]` (합계 10,000).

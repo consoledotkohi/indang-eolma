@@ -4,6 +4,7 @@ import '../../core/engine/settlement_engine.dart';
 import '../../core/models/models.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_typography.dart';
+import '../../core/utils/exchange_rates.dart';
 import '../../core/utils/formatters.dart';
 import '../../core/widgets/app_card.dart';
 import '../../core/widgets/status_badge.dart';
@@ -23,7 +24,12 @@ class PartySummaryCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final SettlementResult result = SettlementEngine.calculate(party: party);
+    final Map<String, double> rates = ExchangeRates.forParty(party);
+    final SettlementResult result = SettlementEngine.calculate(
+      party: party,
+      paymentRates: rates,
+      settlementRates: rates,
+    );
     final Member? leader = _leaderOf(party);
     final MemberBalance? balance = leader == null
         ? null

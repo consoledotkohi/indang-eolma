@@ -60,3 +60,15 @@ String formatDotDate(DateTime date) {
   final String day = date.day.toString().padLeft(2, '0');
   return '${date.year}.$month.$day';
 }
+
+/// 환율 표기 — 소수 둘째 자리까지 고정한다. `198` → `198.00`, `9.6` → `9.60`.
+///
+/// 시안 ④의 `1 CNY = 198.00원`처럼 환율은 자리폭이 늘 같아야 표가 흘러가지 않는다.
+String formatRate(double rate) {
+  final bool negative = rate < 0;
+  final String text = rate.abs().toStringAsFixed(2);
+  final List<String> parts = text.split('.');
+  final String joined =
+      '${formatThousands(int.parse(parts.first))}.${parts[1]}';
+  return negative ? '-$joined' : joined;
+}

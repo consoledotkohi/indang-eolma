@@ -208,18 +208,20 @@ void main() {
       expect(find.text('완료 3'), findsOneWidget);
     });
 
-    testWidgets('정산 결과 보기 시트에 사람별 순액과 송금이 뜬다', (WidgetTester tester) async {
+    testWidgets('정산 결과 보기를 누르면 정산 결과 화면으로 이동한다', (WidgetTester tester) async {
       await _openLedger(tester);
 
       await tester.tap(find.byKey(const Key('ledger-settle')));
       await tester.pumpAndSettle();
 
+      // 임시 시트 대신 ④ 정산 결과 화면이 열린다.
       expect(find.text('정산 결과'), findsOneWidget);
-      expect(find.text('사람별 정산'), findsOneWidget);
-      expect(find.text('지민 → 민수'), findsOneWidget);
-      expect(find.text('지민 → 현우'), findsOneWidget);
-      expect(find.text('합계'), findsOneWidget);
-      expect(textOf(tester, const Key('settlement-sum-total')), '0원');
+      expect(find.text('누가 누구에게'), findsOneWidget);
+      expect(textOf(tester, const Key('settlement-zero-sum')), '0원');
+      expect(
+        textOf(tester, const Key('settlement-balance-sample-jimin')),
+        '보냄 2,600원',
+      );
     });
   });
 }

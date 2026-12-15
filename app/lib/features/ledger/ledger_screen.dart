@@ -8,13 +8,14 @@ import '../../core/state/party_controller.dart';
 import '../../core/state/party_scope.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_typography.dart';
+import '../../core/utils/exchange_rates.dart';
 import '../../core/utils/expense_utils.dart';
 import '../../core/utils/formatters.dart';
 import '../../core/widgets/app_card.dart';
 import '../../core/widgets/member_chip.dart';
+import '../settlement/settlement_screen.dart';
 import 'add_expense_sheet.dart';
 import 'expense_card.dart';
-import 'settlement_preview_sheet.dart';
 
 /// ② 모임 상세 / 지출·차수별 인원 관리 — 시안 `indang-design-2-ledger.png`.
 ///
@@ -61,7 +62,13 @@ class _LedgerScreenState extends State<LedgerScreen> {
       );
     }
 
-    final SettlementResult result = SettlementEngine.calculate(party: party);
+    // 홈·정산 결과와 같은 환율표를 넘겨 세 화면의 금액이 어긋나지 않게 한다.
+    final Map<String, double> rates = ExchangeRates.forParty(party);
+    final SettlementResult result = SettlementEngine.calculate(
+      party: party,
+      paymentRates: rates,
+      settlementRates: rates,
+    );
     final List<String> rounds = orderedRoundLabels(party.expenses);
     final String? activeFilter =
         _roundFilter != null && rounds.contains(_roundFilter)
@@ -133,7 +140,8 @@ class _LedgerScreenState extends State<LedgerScreen> {
       ),
       bottomNavigationBar: _LedgerBottomBar(
         onAddExpense: () => _addExpense(party),
-        onSettle: () => unawaited(SettlementPreviewSheet.show(context, party)),
+        onSettle: () =>
+            Navigator.of(context).push(SettlementScreen.route(party.id)),
       ),
     );
   }

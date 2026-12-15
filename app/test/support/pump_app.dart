@@ -37,8 +37,8 @@ void useTallSurface(WidgetTester tester) {
   addTearDown(tester.view.resetDevicePixelRatio);
 }
 
-/// 키가 붙은 Text의 문자열.
+/// 키가 붙은 Text의 문자열 — `Text.rich`(TextSpan)도 평문으로 돌려준다.
 String textOf(WidgetTester tester, Key key) {
   final Text widget = tester.widget<Text>(find.byKey(key));
-  return widget.data ?? '';
+  return widget.data ?? widget.textSpan?.toPlainText() ?? '';
 }
