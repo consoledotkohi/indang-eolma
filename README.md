@@ -39,14 +39,16 @@ indang-eolma/
 │   ├── lib/
 │   │   ├── core/theme/      # 색 · 타이포 · 테마 토큰 (라이트 모드 전용)
 │   │   ├── core/            # 모델 · 정산 엔진 (Commit 2) · 저장소 · 상태 · 공통 위젯
-│   │   ├── features/        # 홈(①) · 모임 상세(②) · 정산 화면 (Commit 3~5)
+│   │   ├── core/scan/      # EXIF 제거 · 프록시 클라이언트 · 검수 상태(③-b)
+│   │   ├── features/        # 홈(①) · 모임 상세(②) · 정산(④) · 공유(⑤) · 영수증 검수(③-b)
 │   │   └── main.dart
 │   ├── assets/icons/        # 오리지널 캐릭터 SVG (동전 · 영수증 · 왕관 · 스파크)
 │   ├── assets/fonts/        # Pretendard OTF 5종 (SIL OFL 1.1)
 │   ├── test/                # 정산 엔진 · 위젯 테스트
 │   └── pubspec.yaml
 ├── proxy/                   # Cloudflare Workers — Gemini 영수증 파싱 프록시
-│   ├── src/index.ts
+│   ├── src/index.ts  src/receipt.ts  src/rate_limit.ts
+│   ├── test/                # node --test (외부 네트워크 없음)
 │   ├── wrangler.toml
 │   └── package.json
 └── docs/
@@ -86,7 +88,15 @@ flutter run
 cd proxy
 npm install
 cp .dev.vars.example .dev.vars   # GEMINI_API_KEY 채우기
+npm run test                     # 프록시 로직 단위 테스트 (Node 22.6+)
 npm run dev                      # http://localhost:8787/health
+```
+
+앱을 실제 프록시에 연결하려면 빌드할 때 주소를 넘깁니다. 주소가 없으면 검수 화면(③-b)은
+시안용 샘플 영수증으로 뜹니다.
+
+```bash
+flutter run --dart-define=RECEIPT_PROXY_URL=https://<worker>.workers.dev
 ```
 
 ## 문서

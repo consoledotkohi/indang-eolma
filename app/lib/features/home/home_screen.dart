@@ -8,6 +8,7 @@ import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_typography.dart';
 import '../../core/widgets/app_card.dart';
 import '../ledger/ledger_screen.dart';
+import '../scan_review/scan_review_screen.dart';
 import 'new_party_sheet.dart';
 import 'party_summary_card.dart';
 
@@ -92,7 +93,7 @@ class HomeScreen extends StatelessWidget {
                   ],
                   const SizedBox(height: 12),
                   _QuickBar(
-                    onTap: (String label) => _comingSoon(context, label),
+                    onTap: (String label) => _onQuickAction(context, label),
                   ),
                 ],
               ),
@@ -155,6 +156,55 @@ class HomeScreen extends StatelessWidget {
       ..showSnackBar(
         const SnackBar(
           content: Text('샘플 모임 4개를 다시 넣었어요'),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+  }
+
+  /// 퀵바 — `영수증 스캔`은 검수 화면으로, 나머지는 아직 안내만 띄운다.
+  Future<void> _onQuickAction(BuildContext context, String label) async {
+    if (label != '영수증 스캔') {
+      _comingSoon(context, label);
+      return;
+    }
+    await _scanReceipt(context);
+  }
+
+  /// 홈에서 영수증 스캔 — 진행 중 모임이 하나면 바로, 여럿이면 고르게 한다.
+  ///
+  /// 고른 모임에 지출이 저장되면 스낵바로 알린다(저장은 검수 화면이 한다).
+  Future<void> _scanReceipt(BuildContext context) async {
+    final PartyController controller = PartyScope.of(context);
+    final List<Party> parties = controller.inProgress;
+    final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
+    if (parties.isEmpty) {
+      messenger
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          const SnackBar(
+            content: Text('진행 중인 모임이 없어요 · 새 모임을 먼저 만들어 주세요'),
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+      return;
+    }
+
+    final Party? party = parties.length == 1
+        ? parties.first
+        : await showScanPartyPicker(context, parties);
+    if (party == null || !context.mounted) {
+      return;
+    }
+
+    final Expense? added = await openScanReview(context, party);
+    if (added == null) {
+      return;
+    }
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text('${added.title} 지출을 추가했어요'),
           behavior: SnackBarBehavior.floating,
         ),
       );

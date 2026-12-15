@@ -1,0 +1,327 @@
+import assert from 'node:assert/strict';
+import { afterEach, test } from 'node:test';
+
+import worker from '../src/index.ts';
+import type { Env } from '../src/index.ts';
+import type { KvLike } from '../src/rate_limit.ts';
+
+/** 테스트용 KV. */
+class FakeKv implements KvLike {
+  readonly store = new Map<string, string>();
+
+  async get(key: string): Promise<string | null> {
+    return this.store.get(key) ?? null;
+  }
+
+  async put(key: string, value: string): Promise<void> {
+    this.store.set(key, value);
+  }
+}
+
+/** 테스트용 Gemini 응답. */
+function geminiResponse(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { 'content-type': 'application/json' },
+  });
+}
+
+/** Gemini가 정상 영수증을 돌려주는 꼴. */
+function geminiReceipt(): unknown {
+  return {
+    candidates: [
+      {
+        content: {
+          parts: [
+            {
+              text: JSON.stringify({
+                storeName: '훠궈',
+                currency: 'CNY',
+                items: [
+                  { name: '소고기 세트', quantity: 1, unitAmount: 58 },
+                  { name: '음료', quantity: 2, unitAmount: 10 },
+                ],
+                totalAmount: 78,
+                confidence: 0.8,
+              }),
+            },
+          ],
+        },
+      },
+    ],
+  };
+}
+
+/** 기본 환경 — 키·모델·KV·한도 10. */
+function makeEnv(overrides: Partial<Env> = {}): Env {
+  return {
+    GEMINI_API_KEY: 'test-key',
+    GEMINI_MODEL: 'gemini-2.5-flash',
+    RATE_LIMIT: new FakeKv(),
+    ...overrides,
+  };
+}
+
+/** `/scan` 요청 — 기본은 정상 JPEG base64. */
+function scanRequest(
+  body: unknown = { image: 'AAAA', mimeType: 'image/jpeg', currencyHint: 'CNY' },
+  headers: Record<string, string> = {},
+): Request {
+  return new Request('https://proxy.example.workers.dev/scan', {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      'cf-connecting-ip': '203.0.113.7',
+      ...headers,
+    },
+    body: JSON.stringify(body),
+  });
+}
+
+const originalFetch = globalThis.fetch;
+
+afterEach(() => {
+  globalThis.fetch = originalFetch;
+});
+
+test('GET /health — 서비스·모델·키 설정 여부를 알려 준다', async () => {
+  const response = await worker.fetch(
+    new Request('https://proxy.example.workers.dev/health'),
+    makeEnv(),
+  );
+
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get('cache-control'), 'no-store');
+  const body = (await response.json()) as Record<string, unknown>;
+  assert.equal(body.ok, true);
+  assert.equal(body.service, 'indang-eolma-proxy');
+  assert.equal(body.model, 'gemini-2.5-flash');
+  assert.equal(body.geminiKeyConfigured, true);
+  assert.equal(body.dailyLimit, 10);
+  assert.equal(body.rateLimitStore, 'kv');
+});
+
+test('키가 없으면 health가 그 사실을 알려 준다', async () => {
+  const response = await worker.fetch(
+    new Request('https://proxy.example.workers.dev/health'),
+    makeEnv({ GEMINI_API_KEY: undefined }),
+  );
+  const body = (await response.json()) as Record<string, unknown>;
+  assert.equal(body.geminiKeyConfigured, false);
+});
+
+test('OPTIONS는 CORS 헤더와 204로 답한다', async () => {
+  const response = await worker.fetch(
+    new Request('https://proxy.example.workers.dev/scan', { method: 'OPTIONS' }),
+    makeEnv({ ALLOWED_ORIGIN: 'https://indang.example' }),
+  );
+  assert.equal(response.status, 204);
+  assert.equal(
+    response.headers.get('access-control-allow-origin'),
+    'https://indang.example',
+  );
+  assert.match(
+    response.headers.get('access-control-allow-headers') ?? '',
+    /x-app-token/,
+  );
+});
+
+test('없는 경로는 404', async () => {
+  const response = await worker.fetch(
+    new Request('https://proxy.example.workers.dev/nope'),
+    makeEnv(),
+  );
+  assert.equal(response.status, 404);
+  const body = (await response.json()) as Record<string, unknown>;
+  assert.equal(body.error, 'not_found');
+});
+
+test('/scan은 POST만 받는다', async () => {
+  const response = await worker.fetch(
+    new Request('https://proxy.example.workers.dev/scan'),
+    makeEnv(),
+  );
+  assert.equal(response.status, 405);
+});
+
+test('앱 토큰을 설정하면 헤더가 맞아야 한다', async () => {
+  globalThis.fetch = async () => geminiResponse(geminiReceipt());
+
+  const unauthorized = await worker.fetch(
+    scanRequest(),
+    makeEnv({ APP_TOKEN: 'secret-token' }),
+  );
+  assert.equal(unauthorized.status, 401);
+
+  const ok = await worker.fetch(
+    scanRequest(undefined, { 'x-app-token': 'secret-token' }),
+    makeEnv({ APP_TOKEN: 'secret-token' }),
+  );
+  assert.equal(ok.status, 200);
+});
+
+test('키가 설정되지 않았으면 503', async () => {
+  const response = await worker.fetch(
+    scanRequest(),
+    makeEnv({ GEMINI_API_KEY: undefined }),
+  );
+  assert.equal(response.status, 503);
+  const body = (await response.json()) as Record<string, unknown>;
+  assert.equal(body.error, 'not_configured');
+});
+
+test('사진이 없으면 400', async () => {
+  const response = await worker.fetch(scanRequest({ currencyHint: 'CNY' }), makeEnv());
+  assert.equal(response.status, 400);
+  const body = (await response.json()) as Record<string, unknown>;
+  assert.equal(body.error, 'missing_image');
+});
+
+test('base64가 아니면 400', async () => {
+  const response = await worker.fetch(
+    scanRequest({ image: '이건 사진이 아님!!' }),
+    makeEnv(),
+  );
+  assert.equal(response.status, 400);
+  const body = (await response.json()) as Record<string, unknown>;
+  assert.equal(body.error, 'invalid_image');
+});
+
+test('JSON이 아니면 400', async () => {
+  const response = await worker.fetch(
+    new Request('https://proxy.example.workers.dev/scan', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: 'not-json',
+    }),
+    makeEnv(),
+  );
+  assert.equal(response.status, 400);
+});
+
+test('본문이 상한보다 크면 413', async () => {
+  const response = await worker.fetch(
+    scanRequest(),
+    makeEnv({ MAX_BODY_BYTES: '20' }),
+  );
+  assert.equal(response.status, 413);
+  const body = (await response.json()) as Record<string, unknown>;
+  assert.equal(body.error, 'too_large');
+});
+
+test('정상 요청은 정규화된 영수증을 돌려준다', async () => {
+  let calledUrl = '';
+  let calledInit: RequestInit | undefined;
+  globalThis.fetch = async (input, init) => {
+    calledUrl = String(input);
+    calledInit = init;
+    return geminiResponse(geminiReceipt());
+  };
+
+  const response = await worker.fetch(scanRequest(), makeEnv());
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get('cache-control'), 'no-store');
+  assert.match(calledUrl, /models\/gemini-2\.5-flash:generateContent$/);
+
+  const headers = calledInit?.headers as Record<string, string>;
+  assert.equal(headers['x-goog-api-key'], 'test-key');
+  const sent = JSON.parse(String(calledInit?.body)) as {
+    contents: { parts: { inline_data?: { data: string; mime_type: string } }[] }[];
+  };
+  const image = sent.contents[0]?.parts.find((part) => part.inline_data);
+  assert.equal(image?.inline_data?.data, 'AAAA');
+
+  const body = (await response.json()) as Record<string, unknown>;
+  assert.equal(body.ok, true);
+  assert.equal(body.storeName, '훠궈');
+  assert.equal(body.currency, 'CNY');
+  assert.equal(body.totalAmount, 78);
+  assert.equal((body.items as unknown[]).length, 2);
+  assert.equal(body.remaining, 9);
+  // 사진 원문은 응답에 다시 담지 않는다.
+  assert.equal(JSON.stringify(body).includes('AAAA'), false);
+});
+
+test('Gemini가 실패하면 502', async () => {
+  globalThis.fetch = async () => geminiResponse({ error: 'boom' }, 500);
+  const response = await worker.fetch(scanRequest(), makeEnv());
+  assert.equal(response.status, 502);
+  const body = (await response.json()) as Record<string, unknown>;
+  assert.equal(body.error, 'gemini_failed');
+  assert.equal(body.message, '영수증을 읽지 못했어요. 잠시 뒤 다시 시도해 주세요');
+});
+
+test('Gemini에 연결하지 못하면 502 gemini_unreachable', async () => {
+  globalThis.fetch = async () => {
+    throw new Error('network down');
+  };
+  const response = await worker.fetch(scanRequest(), makeEnv());
+  assert.equal(response.status, 502);
+  const body = (await response.json()) as Record<string, unknown>;
+  assert.equal(body.error, 'gemini_unreachable');
+});
+
+test('읽을 수 없는 응답이면 502 unreadable_receipt', async () => {
+  globalThis.fetch = async () =>
+    geminiResponse({ candidates: [{ content: { parts: [{ text: '모르겠어요' }] } }] });
+  const response = await worker.fetch(scanRequest(), makeEnv());
+  assert.equal(response.status, 502);
+  const body = (await response.json()) as Record<string, unknown>;
+  assert.equal(body.error, 'unreadable_receipt');
+});
+
+test('품목이 비면 502 no_items', async () => {
+  globalThis.fetch = async () =>
+    geminiResponse({
+      candidates: [
+        {
+          content: {
+            parts: [
+              {
+                text: JSON.stringify({
+                  storeName: '영수증',
+                  currency: 'KRW',
+                  items: [],
+                  totalAmount: 0,
+                }),
+              },
+            ],
+          },
+        },
+      ],
+    });
+  const response = await worker.fetch(scanRequest(), makeEnv());
+  assert.equal(response.status, 502);
+  const body = (await response.json()) as Record<string, unknown>;
+  assert.equal(body.error, 'no_items');
+});
+
+test('하루 한도를 넘으면 429와 retry-after', async () => {
+  let calls = 0;
+  globalThis.fetch = async () => {
+    calls += 1;
+    return geminiResponse(geminiReceipt());
+  };
+
+  const env = makeEnv({ RATE_LIMIT_PER_DAY: '1' });
+  const first = await worker.fetch(scanRequest(), env);
+  assert.equal(first.status, 200);
+
+  const second = await worker.fetch(scanRequest(), env);
+  assert.equal(second.status, 429);
+  assert.ok(Number(second.headers.get('retry-after')) > 0);
+  const body = (await second.json()) as Record<string, unknown>;
+  assert.equal(body.error, 'rate_limited');
+  // 두 번째는 Gemini를 부르지 않는다.
+  assert.equal(calls, 1);
+});
+
+test('KV가 없으면 워커 메모리에만 세도 동작한다', async () => {
+  globalThis.fetch = async () => geminiResponse(geminiReceipt());
+  const env = makeEnv({ RATE_LIMIT: undefined, RATE_LIMIT_PER_DAY: '1' });
+
+  const first = await worker.fetch(scanRequest(), env);
+  assert.equal(first.status, 200);
+  const second = await worker.fetch(scanRequest(), env);
+  assert.equal(second.status, 429);
+});

@@ -104,14 +104,25 @@ void main() {
       expect(controller.parties.length, before);
     });
 
-    testWidgets('퀵바는 아직 기능 대신 안내 스낵바를 띄운다', (WidgetTester tester) async {
+    testWidgets('퀵바의 영수증 스캔은 검수 화면을 열고, 나머지는 안내를 띄운다', (
+      WidgetTester tester,
+    ) async {
       usePhoneSurface(tester);
       await pumpApp(tester);
 
+      // 진행 중 모임이 하나뿐이라 고르지 않고 바로 검수 화면이 열린다.
       await tester.tap(find.text('영수증 스캔'));
-      await tester.pump();
+      await tester.pumpAndSettle();
+      expect(find.text('영수증 확인'), findsOneWidget);
+      expect(find.text('훠궈 영수증 · 3품목'), findsOneWidget);
 
-      expect(find.text('영수증 스캔은 다음 업데이트에서 붙습니다'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('scan-review-back')));
+      await tester.pumpAndSettle();
+      expect(find.text('인당얼마'), findsOneWidget);
+
+      await tester.tap(find.text('1/N 계산'));
+      await tester.pump();
+      expect(find.text('1/N 계산은 다음 업데이트에서 붙습니다'), findsOneWidget);
     });
 
     testWidgets('샘플 모임은 기획서 검증 사례와 같은 금액이다', (WidgetTester tester) async {

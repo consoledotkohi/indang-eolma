@@ -1,42 +1,108 @@
 # proxy — 인당얼마 영수증 파싱 프록시 (Cloudflare Workers)
 
-Gemini API 키를 앱 밖에 두기 위한 얇은 프록시입니다. 실제 영수증 파싱 엔드포인트는 **Commit 5** 에서 붙이고, 지금은 헬스체크만 있는 뼈대입니다.
+Gemini API 키를 앱 밖에 두기 위한 얇은 프록시입니다. 앱은 영수증 사진(EXIF 제거된 JPEG)을
+base64로 보내고, 워커가 Gemini Vision으로 읽어 **품목·합계·통화**로 정규화해 돌려줍니다.
 
 ## 원칙 (기획서 v1.1)
 
-- **키는 서버에만.** 앱은 Gemini 키를 갖지 않고 이 워커만 갖습니다.
-- **무저장.** 이미지와 응답은 요청 처리 중에만 메모리에 있고, 로그·DB에 남기지 않습니다.
-- **EXIF 제거는 앱에서.** 위치·기기 메타데이터는 앱이 전송 전에 지우고 1,600px로 압축해 올립니다. 워커는 그 결과만 받습니다.
-- **요청 제한.** 기기·계정 단위로 1일 10회(IP 기준) — 무료 한도(10M req/월) 보호와 남용 방지.
+- **키는 서버에만.** 앱은 Gemini 키를 갖지 않고 이 워커만 갖습니다(`wrangler secret`).
+- **무저장.** 사진과 응답은 요청 처리 중 메모리에만 있고, 로그·DB·캐시에 남기지 않습니다.
+  (`cache-control: no-store`, 응답에 사진을 되돌려 담지 않음)
+  저장하는 것은 하루 한도 카운터(`날짜:IP해시 → 횟수`)뿐입니다.
+- **EXIF 제거는 앱에서.** 위치·기기 메타데이터는 앱이 보내기 전에 지웁니다
+  (`app/lib/core/scan/jpeg_exif.dart`). 워커는 그 결과만 받습니다.
+- **요청 제한.** IP당 하루 10회(기본값, `RATE_LIMIT_PER_DAY`로 조정), 본문 5MB 상한,
+  선택적으로 앱 토큰(`x-app-token`).
 - **통화 3모드.** 앱은 KRW 기준 금액만 저장하고, 응답에는 통화 코드와 원본 금액을 함께 담습니다.
 
 ## 구조
 
 ```
 proxy/
-├── src/index.ts        # 워커 진입점 (지금은 /health 만)
-├── wrangler.toml       # 워커 설정 · 환경 변수 매핑
+├── src/index.ts        # 워커 진입점 — 라우팅 · 토큰 · 크기 제한 · 한도 · Gemini 호출
+├── src/receipt.ts      # 응답 정규화 · 프롬프트 · Gemini 요청 본문 (순수 함수)
+├── src/rate_limit.ts   # 하루 한도 (KV / 메모리) · IP 해시
+├── test/*.test.ts      # node --test (외부 네트워크 없음 — fetch를 가짜로 바꿈)
+├── wrangler.toml       # 워커 설정 · 환경 변수
 ├── .dev.vars.example   # 로컬 개발용 비밀값 예시 (실제 .dev.vars 는 커밋 금지)
 └── package.json
 ```
+
+## API
+
+### `GET /health`
+
+```json
+{ "ok": true, "service": "indang-eolma-proxy", "model": "gemini-2.5-flash",
+  "geminiKeyConfigured": true, "dailyLimit": 10, "rateLimitStore": "kv" }
+```
+
+### `POST /scan`
+
+요청:
+
+```json
+{ "image": "<base64 JPEG>", "mimeType": "image/jpeg", "currencyHint": "CNY" }
+```
+
+성공 `200`:
+
+```json
+{ "ok": true, "storeName": "훠궈", "currency": "CNY",
+  "items": [ { "name": "소고기 세트", "quantity": 1, "unitAmount": 58 } ],
+  "totalAmount": 100, "confidence": 0.82, "remaining": 9 }
+```
+
+- `totalAmount`가 품목 합보다 크면(부가세·봉사료) 차액을 `세금 · 봉사료` 줄로 넣어 합계를 맞춥니다.
+- `totalAmount`가 품목 합보다 작으면 OCR 오류로 보고 품목 합을 씁니다.
+- 품목은 최대 40개, 이름은 60자까지 자릅니다.
+
+실패 응답은 모두 `{ "ok": false, "error": "<코드>", "message": "<앱이 그대로 보여 줄 문구>" }` 입니다.
+
+| 상태 | `error` | 뜻 |
+|---|---|---|
+| 400 | `invalid_request` / `missing_image` / `invalid_image` | 본문·사진 형식 문제 |
+| 401 | `unauthorized` | `APP_TOKEN`을 설정한 경우 토큰 불일치 |
+| 413 | `too_large` | 본문이 `MAX_BODY_BYTES` 초과 |
+| 429 | `rate_limited` | IP당 하루 한도 초과 (`retry-after` 초) |
+| 502 | `gemini_failed` / `gemini_unreachable` / `unreadable_receipt` / `no_items` | 인식 실패 |
+| 503 | `not_configured` | `GEMINI_API_KEY` 미설정 |
 
 ## 실행
 
 ```bash
 npm install
-cp .dev.vars.example .dev.vars   # GEMINI_API_KEY 채우기
+cp .dev.vars.example .dev.vars   # GEMINI_API_KEY (선택: APP_TOKEN) 채우기
 npm run dev                      # http://localhost:8787/health
+npm run test                     # node --test (외부 네트워크 없이 41개)
 npm run typecheck                # tsc --noEmit
+npm run check                    # typecheck + test
 npm run deploy                   # wrangler deploy
 ```
 
-배포 시에는 `wrangler secret put GEMINI_API_KEY` 로 키를 넣습니다. `wrangler.toml` 의 `[vars]` 에 키를 적지 않습니다.
+배포 시에는 `wrangler secret put GEMINI_API_KEY` 로 키를 넣습니다. `wrangler.toml` 의
+`[vars]` 에 키를 적지 않습니다. 앱과 토큰을 공유하려면 `wrangler secret put APP_TOKEN`
+후 앱을 `--dart-define=RECEIPT_APP_TOKEN=...` 로 빌드합니다.
 
-## 예정 API (Commit 5)
+하루 한도를 인스턴스 재시작 뒤에도 유지하려면 KV를 붙입니다.
 
-| 메서드 | 경로 | 요청 | 응답 |
-|---|---|---|---|
-| `POST` | `/scan` | EXIF 제거된 JPEG(1,600px), 통화 힌트 | `{ merchant, date, currency, items: [{ name, qty, unitAmount }], total, confidence }` |
-| `GET` | `/health` | — | `{ ok, service, model }` |
+```bash
+wrangler kv namespace create RATE_LIMIT
+# 출력된 id를 wrangler.toml 의 [[kv_namespaces]] 주석에 채운다
+```
 
-응답에 실패한 품목이 있으면 앱에서 **확인 · 인식 결과 수정** 화면으로 넘깁니다. 신뢰도가 낮은 항목만 다시 찍게 안내합니다.
+## 앱 쪽 연결
+
+- 클라이언트: `app/lib/core/scan/receipt_proxy_client.dart` (`ReceiptProxyClient`)
+- 빌드: `flutter run --dart-define=RECEIPT_PROXY_URL=https://<worker>.workers.dev`
+- 주소가 없거나 `demoMode`면 앱은 시안용 샘플 영수증(`scan_presets.dart`)으로 검수 화면을 띄웁니다.
+
+## 테스트
+
+`npm run test` 는 Node 22.6+ 의 타입 스트리핑(`--experimental-strip-types`)으로 `.ts`를 바로
+실행합니다. 외부 네트워크를 쓰지 않습니다 — Gemini 호출은 `globalThis.fetch`를 가짜로 바꿔
+검증하고, KV는 메모리 구현으로 대신합니다.
+
+- `test/receipt.test.ts` — JSON 추출, 정규화(통화·수량·세금 줄·상한), 프롬프트·요청 본문
+- `test/rate_limit.test.ts` — 날짜 키·IP 해시·메모리/KV 카운터
+- `test/worker.test.ts` — 라우팅·토큰·크기·한도·Gemini 실패·정상 응답

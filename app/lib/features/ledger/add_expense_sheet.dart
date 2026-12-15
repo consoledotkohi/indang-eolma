@@ -8,19 +8,38 @@ import '../../core/utils/expense_utils.dart';
 import '../../core/utils/formatters.dart';
 import '../../core/widgets/member_chip.dart';
 
-/// `+ 지출 추가` 바텀시트 — 지출명 · 차수 · 통화·금액 · 결제자 · 참여자.
+/// 지출 추가 시트의 결과 — 저장했거나, 영수증 스캔 검수 화면을 열어 달라는 요청.
+sealed class AddExpenseOutcome {
+  const AddExpenseOutcome();
+}
+
+/// 직접 입력으로 저장한 지출.
+final class AddExpenseSaved extends AddExpenseOutcome {
+  const AddExpenseSaved(this.expense);
+
+  /// 저장할 지출.
+  final Expense expense;
+}
+
+/// `영수증 스캔` 탭을 골랐다 — 시트를 닫고 검수 화면으로 넘어간다.
+final class AddExpenseScanRequested extends AddExpenseOutcome {
+  const AddExpenseScanRequested();
+}
+
+/// `+ 지출 추가` 바텀시트 — `직접 입력` / `영수증 스캔` 두 탭.
 ///
-/// 품목별 분할·영수증 스캔은 Commit 5에서 붙는다. 여기서는 균등 분할만 만든다.
-/// 저장하면 [Expense] 하나를 돌려주고, 화면이 모임에 붙여 정산 엔진에 넘긴다.
+/// 직접 입력은 지출명 · 차수 · 통화·금액 · 결제자 · 참여자를 받아 균등 분할 지출을
+/// 만든다. 영수증 스캔 탭은 검수 화면(③-b)으로 넘긴다 — 품목별 분할·인식 결과
+/// 수정은 그 화면이 맡는다.
 class AddExpenseSheet extends StatefulWidget {
   const AddExpenseSheet({super.key, required this.party});
 
   /// 지출을 붙일 모임(통화 기본값·참여자 목록).
   final Party party;
 
-  /// 시트를 열고 새 지출을 돌려준다(취소하면 null).
-  static Future<Expense?> show(BuildContext context, Party party) {
-    return showModalBottomSheet<Expense>(
+  /// 시트를 열고 결과를 돌려준다(취소하면 null).
+  static Future<AddExpenseOutcome?> show(BuildContext context, Party party) {
+    return showModalBottomSheet<AddExpenseOutcome>(
       context: context,
       isScrollControlled: true,
       backgroundColor: AppColors.card,
@@ -46,6 +65,9 @@ class _AddExpenseSheetState extends State<AddExpenseSheet> {
   String? _payerId;
   late Set<String> _participants;
   String? _error;
+
+  /// `영수증 스캔` 탭을 보고 있는지.
+  bool _scanTab = false;
 
   static const List<String> _currencies = <String>[
     CurrencyCodes.krw,
@@ -121,7 +143,12 @@ class _AddExpenseSheetState extends State<AddExpenseSheet> {
       ],
       paidAt: DateTime.now(),
     );
-    Navigator.of(context).pop(expense);
+    Navigator.of(context).pop(AddExpenseSaved(expense));
+  }
+
+  /// `영수증 스캔`으로 넘긴다 — 시트를 닫고 호출한 화면이 검수 화면을 연다.
+  void _requestScan() {
+    Navigator.of(context).pop(const AddExpenseScanRequested());
   }
 
   @override
@@ -150,103 +177,84 @@ class _AddExpenseSheetState extends State<AddExpenseSheet> {
               const SizedBox(height: 16),
               Text('지출 추가', style: AppTypography.title),
               const SizedBox(height: 16),
-              const _FieldLabel('지출명'),
-              TextField(
-                key: const Key('add-expense-title'),
-                controller: _title,
-                autofocus: true,
-                style: AppTypography.titleSm,
-                decoration: const InputDecoration(hintText: '훠궈 · 용가훠궈'),
-                onChanged: (_) => setState(() => _error = null),
+              _ExpenseModeTabs(
+                scanning: _scanTab,
+                onChanged: (bool scanning) =>
+                    setState(() => _scanTab = scanning),
               ),
-              const SizedBox(height: 14),
-              const _FieldLabel('차수'),
-              Row(
-                children: <Widget>[
-                  Expanded(
-                    child: TextField(
-                      key: const Key('add-expense-round'),
-                      controller: _round,
-                      style: AppTypography.body,
-                      decoration: const InputDecoration(
-                        hintText: '1차',
-                        isDense: true,
-                        contentPadding: EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 12,
+              const SizedBox(height: 16),
+              if (_scanTab) ...<Widget>[
+                _ScanEntryCard(onTap: _requestScan),
+              ] else ...<Widget>[
+                const _FieldLabel('지출명'),
+                TextField(
+                  key: const Key('add-expense-title'),
+                  controller: _title,
+                  autofocus: true,
+                  style: AppTypography.titleSm,
+                  decoration: const InputDecoration(hintText: '훠궈 · 용가훠궈'),
+                  onChanged: (_) => setState(() => _error = null),
+                ),
+                const SizedBox(height: 14),
+                const _FieldLabel('차수'),
+                Row(
+                  children: <Widget>[
+                    Expanded(
+                      child: TextField(
+                        key: const Key('add-expense-round'),
+                        controller: _round,
+                        style: AppTypography.body,
+                        decoration: const InputDecoration(
+                          hintText: '1차',
+                          isDense: true,
+                          contentPadding: EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 12,
+                          ),
                         ),
                       ),
                     ),
-                  ),
-                  const SizedBox(width: 8),
-                  for (final String round in rounds.reversed.take(3))
-                    Padding(
-                      padding: const EdgeInsets.only(left: 4),
-                      child: _Pill(
-                        label: round,
-                        selected: _round.text.trim() == round,
-                        onTap: () => setState(() => _round.text = round),
-                      ),
-                    ),
-                ],
-              ),
-              const SizedBox(height: 14),
-              const _FieldLabel('통화'),
-              Wrap(
-                spacing: 6,
-                runSpacing: 6,
-                children: <Widget>[
-                  for (final String currency in _currencies)
-                    _Pill(
-                      label: _currencyLabel(currency),
-                      selected: _currency == currency,
-                      onTap: () => setState(() {
-                        _currency = currency;
-                        _error = null;
-                      }),
-                    ),
-                ],
-              ),
-              const SizedBox(height: 14),
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: <Widget>[
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: <Widget>[
-                        const _FieldLabel('금액'),
-                        TextField(
-                          key: const Key('add-expense-amount'),
-                          controller: _amount,
-                          keyboardType: const TextInputType.numberWithOptions(
-                            decimal: true,
-                          ),
-                          inputFormatters: <TextInputFormatter>[
-                            FilteringTextInputFormatter.allow(
-                              RegExp(r'[0-9.]'),
-                            ),
-                          ],
-                          style: AppTypography.titleSm,
-                          onChanged: (_) => setState(() => _error = null),
-                          decoration: InputDecoration(
-                            hintText: _isForeign ? '100' : '19500',
-                            suffixText: _isForeign ? _currency : '원',
-                          ),
+                    const SizedBox(width: 8),
+                    for (final String round in rounds.reversed.take(3))
+                      Padding(
+                        padding: const EdgeInsets.only(left: 4),
+                        child: _Pill(
+                          label: round,
+                          selected: _round.text.trim() == round,
+                          onTap: () => setState(() => _round.text = round),
                         ),
-                      ],
-                    ),
-                  ),
-                  if (_isForeign) ...<Widget>[
-                    const SizedBox(width: 10),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 14),
+                const _FieldLabel('통화'),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: <Widget>[
+                    for (final String currency in _currencies)
+                      _Pill(
+                        label: _currencyLabel(currency),
+                        selected: _currency == currency,
+                        onTap: () => setState(() {
+                          _currency = currency;
+                          _error = null;
+                        }),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 14),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: <Widget>[
-                          _FieldLabel('1 $_currency ='),
+                          const _FieldLabel('금액'),
                           TextField(
-                            key: const Key('add-expense-rate'),
-                            controller: _rate,
+                            key: const Key('add-expense-amount'),
+                            controller: _amount,
                             keyboardType: const TextInputType.numberWithOptions(
                               decimal: true,
                             ),
@@ -257,87 +265,117 @@ class _AddExpenseSheetState extends State<AddExpenseSheet> {
                             ],
                             style: AppTypography.titleSm,
                             onChanged: (_) => setState(() => _error = null),
-                            decoration: const InputDecoration(
-                              hintText: '195',
-                              suffixText: '원',
+                            decoration: InputDecoration(
+                              hintText: _isForeign ? '100' : '19500',
+                              suffixText: _isForeign ? _currency : '원',
                             ),
                           ),
                         ],
                       ),
                     ),
+                    if (_isForeign) ...<Widget>[
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: <Widget>[
+                            _FieldLabel('1 $_currency ='),
+                            TextField(
+                              key: const Key('add-expense-rate'),
+                              controller: _rate,
+                              keyboardType:
+                                  const TextInputType.numberWithOptions(
+                                    decimal: true,
+                                  ),
+                              inputFormatters: <TextInputFormatter>[
+                                FilteringTextInputFormatter.allow(
+                                  RegExp(r'[0-9.]'),
+                                ),
+                              ],
+                              style: AppTypography.titleSm,
+                              onChanged: (_) => setState(() => _error = null),
+                              decoration: const InputDecoration(
+                                hintText: '195',
+                                suffixText: '원',
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
                   ],
-                ],
-              ),
-              const SizedBox(height: 14),
-              const _FieldLabel('결제자'),
-              Wrap(
-                spacing: 6,
-                runSpacing: 6,
-                children: <Widget>[
-                  _Pill(
-                    label: '공금',
-                    selected: _payerId == null,
-                    onTap: () => setState(() => _payerId = null),
+                ),
+                const SizedBox(height: 14),
+                const _FieldLabel('결제자'),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: <Widget>[
+                    _Pill(
+                      label: '공금',
+                      selected: _payerId == null,
+                      onTap: () => setState(() => _payerId = null),
+                    ),
+                    for (final Member member in widget.party.members)
+                      MemberChip(
+                        key: Key('add-expense-payer-${member.id}'),
+                        name: member.name,
+                        isLeader: member.isLeader,
+                        selected: _payerId == member.id,
+                        showExcludedLabel: false,
+                        onTap: () => setState(() => _payerId = member.id),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 14),
+                _FieldLabel('참여자 ${_participants.length}명'),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: <Widget>[
+                    for (final Member member in widget.party.members)
+                      MemberChip(
+                        key: Key('add-expense-participant-${member.id}'),
+                        name: member.name,
+                        isLeader: member.isLeader,
+                        selected: _participants.contains(member.id),
+                        onTap: () => setState(() {
+                          if (_participants.contains(member.id)) {
+                            _participants.remove(member.id);
+                          } else {
+                            _participants.add(member.id);
+                          }
+                          _error = null;
+                        }),
+                      ),
+                  ],
+                ),
+                if (_error != null) ...<Widget>[
+                  const SizedBox(height: 12),
+                  Text(
+                    _error!,
+                    style: AppTypography.caption.copyWith(color: AppColors.red),
                   ),
-                  for (final Member member in widget.party.members)
-                    MemberChip(
-                      key: Key('add-expense-payer-${member.id}'),
-                      name: member.name,
-                      isLeader: member.isLeader,
-                      selected: _payerId == member.id,
-                      showExcludedLabel: false,
-                      onTap: () => setState(() => _payerId = member.id),
-                    ),
                 ],
-              ),
-              const SizedBox(height: 14),
-              _FieldLabel('참여자 ${_participants.length}명'),
-              Wrap(
-                spacing: 6,
-                runSpacing: 6,
-                children: <Widget>[
-                  for (final Member member in widget.party.members)
-                    MemberChip(
-                      key: Key('add-expense-participant-${member.id}'),
-                      name: member.name,
-                      isLeader: member.isLeader,
-                      selected: _participants.contains(member.id),
-                      onTap: () => setState(() {
-                        if (_participants.contains(member.id)) {
-                          _participants.remove(member.id);
-                        } else {
-                          _participants.add(member.id);
-                        }
-                        _error = null;
-                      }),
+                const SizedBox(height: 18),
+                SizedBox(
+                  width: double.infinity,
+                  height: 54,
+                  child: FilledButton(
+                    key: const Key('add-expense-save'),
+                    onPressed: _submit,
+                    style: FilledButton.styleFrom(
+                      backgroundColor: AppColors.primary,
+                      foregroundColor: Colors.white,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(16),
+                      ),
+                      textStyle: AppTypography.button,
                     ),
-                ],
-              ),
-              if (_error != null) ...<Widget>[
-                const SizedBox(height: 12),
-                Text(
-                  _error!,
-                  style: AppTypography.caption.copyWith(color: AppColors.red),
+                    child: const Text('지출 저장'),
+                  ),
                 ),
               ],
-              const SizedBox(height: 18),
-              SizedBox(
-                width: double.infinity,
-                height: 54,
-                child: FilledButton(
-                  key: const Key('add-expense-save'),
-                  onPressed: _submit,
-                  style: FilledButton.styleFrom(
-                    backgroundColor: AppColors.primary,
-                    foregroundColor: Colors.white,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(16),
-                    ),
-                    textStyle: AppTypography.button,
-                  ),
-                  child: const Text('지출 저장'),
-                ),
-              ),
             ],
           ),
         ),
@@ -409,6 +447,158 @@ class _Pill extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// `직접 입력 / 영수증 스캔` 탭 — 시트 안에서 두 갈래를 고른다.
+class _ExpenseModeTabs extends StatelessWidget {
+  const _ExpenseModeTabs({required this.scanning, required this.onChanged});
+
+  /// 영수증 스캔 탭이 선택됐는지.
+  final bool scanning;
+
+  /// 탭 변경.
+  final ValueChanged<bool> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(3),
+      decoration: BoxDecoration(
+        color: AppColors.chipBg,
+        borderRadius: BorderRadius.circular(11),
+      ),
+      child: Row(
+        children: <Widget>[
+          Expanded(
+            child: _TabButton(
+              key: const Key('add-expense-tab-manual'),
+              label: '직접 입력',
+              selected: !scanning,
+              onTap: () => onChanged(false),
+            ),
+          ),
+          Expanded(
+            child: _TabButton(
+              key: const Key('add-expense-tab-scan'),
+              label: '영수증 스캔',
+              selected: scanning,
+              onTap: () => onChanged(true),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _TabButton extends StatelessWidget {
+  const _TabButton({
+    super.key,
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: onTap,
+      behavior: HitTestBehavior.opaque,
+      child: Container(
+        height: 34,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: selected ? AppColors.card : Colors.transparent,
+          borderRadius: BorderRadius.circular(9),
+          boxShadow: selected
+              ? const <BoxShadow>[
+                  BoxShadow(
+                    color: Color(0x1A191F28),
+                    blurRadius: 2,
+                    offset: Offset(0, 1),
+                  ),
+                ]
+              : null,
+        ),
+        child: Text(
+          label,
+          style: AppTypography.label.copyWith(
+            color: selected ? AppColors.primaryDeep : AppColors.textTertiary,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 영수증 스캔 탭 — 검수 화면으로 가는 카드.
+class _ScanEntryCard extends StatelessWidget {
+  const _ScanEntryCard({required this.onTap});
+
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        Container(
+          width: double.infinity,
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 14),
+          decoration: BoxDecoration(
+            color: AppColors.bg,
+            borderRadius: BorderRadius.circular(16),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Text('영수증 사진으로 품목까지', style: AppTypography.titleSm),
+              const SizedBox(height: 4),
+              Text(
+                '가게·품목·금액을 읽어 품목별로 나눌 준비를 해 둬요. '
+                '사진의 위치 정보(EXIF)는 보내기 전에 지워요.',
+                style: AppTypography.caption.copyWith(
+                  color: AppColors.textTertiary,
+                  height: 1.45,
+                ),
+              ),
+              const SizedBox(height: 10),
+              Text(
+                '저장 전에 검수 화면에서 금액과 품목을 확인해요.',
+                style: AppTypography.captionSm.copyWith(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.amberText,
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 14),
+        SizedBox(
+          width: double.infinity,
+          height: 54,
+          child: FilledButton(
+            key: const Key('add-expense-scan'),
+            onPressed: onTap,
+            style: FilledButton.styleFrom(
+              backgroundColor: AppColors.primary,
+              foregroundColor: Colors.white,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(16),
+              ),
+              textStyle: AppTypography.button,
+            ),
+            child: const Text('영수증 스캔'),
+          ),
+        ),
+      ],
     );
   }
 }

@@ -3,10 +3,24 @@ main = "src/index.ts"
 compatibility_date = "2025-01-01"
 workers_dev = true
 
-# 1일 10회/IP 제한은 Commit 5에서 KV 또는 Durable Object로 붙인다.
 # API 키는 여기 적지 않는다: `wrangler secret put GEMINI_API_KEY`
+# 앱과 공유하는 토큰도 시크릿으로 넣는다(넣으면 `x-app-token` 헤더가 필요해진다):
+#   `wrangler secret put APP_TOKEN`
 [vars]
 GEMINI_MODEL = "gemini-2.5-flash"
+# IP당 하루 호출 한도(영수증 스캔). 앱 기획서 v1.1의 1일 10회.
+RATE_LIMIT_PER_DAY = "10"
+# 본문 최대 바이트(사진 base64 포함). 앱은 3MB 이하 JPEG만 보낸다.
+MAX_BODY_BYTES = "5242880"
+# 앱(모바일)은 CORS를 쓰지 않는다. 웹에서 부를 때만 좁혀 적는다.
+ALLOWED_ORIGIN = "*"
+
+# 하루 한도를 인스턴스가 바뀌어도 유지하려면 KV를 붙인다.
+# 없으면 워커 인스턴스 메모리에만 세므로 인스턴스가 새로 뜨면 초기화된다.
+#
+# [[kv_namespaces]]
+# binding = "RATE_LIMIT"
+# id = "<wrangler kv namespace create RATE_LIMIT 로 받은 id>"
 
 [observability]
 enabled = true
