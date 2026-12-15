@@ -1,0 +1,171 @@
+import 'package:flutter/foundation.dart';
+
+import '../models/models.dart';
+import '../storage/party_repository.dart';
+
+/// 모임 목록 상태 — 저장소를 읽어 화면에 흘려보내고, 화면의 변경을 다시 저장한다.
+///
+/// 정산 계산은 [Party]를 읽기만 하는 순수 함수(`SettlementEngine`)가 하므로,
+/// 여기서는 "목록과 저장"만 책임진다. 화면은 [PartyScope]로 이 컨트롤러를 받는다.
+///
+/// 모임을 바꾸면 [notifyListeners]가 불려 홈 카드·모임 상세·정산 요약이 같은 값으로
+/// 즉시 다시 그려진다(참여자 토글 → 상단 요약 재계산).
+class PartyController extends ChangeNotifier {
+  PartyController(this._repository);
+
+  final PartyRepository _repository;
+  bool _isReady = false;
+  int _idSeed = 0;
+
+  /// 저장소를 다 읽었는지.
+  bool get isReady => _isReady;
+
+  /// 파일 저장 없이 메모리에만 있는 상태인지(저장 실패 안내용).
+  bool get isVolatile => _repository.isInMemoryOnly;
+
+  /// 전체 모임 — 저장 순서.
+  List<Party> get parties => _repository.parties;
+
+  /// 진행 중 모임 — 최근에 만든 것이 위로.
+  List<Party> get inProgress {
+    final List<Party> list = _repository.inProgress.toList()
+      ..sort((Party a, Party b) => b.createdAt.compareTo(a.createdAt));
+    return list;
+  }
+
+  /// 완료된 모임 — 최근에 정산한 것이 위로.
+  List<Party> get settled {
+    final List<Party> list = _repository.settled.toList()
+      ..sort((Party a, Party b) {
+        final DateTime left = a.settledAt ?? a.createdAt;
+        final DateTime right = b.settledAt ?? b.createdAt;
+        return right.compareTo(left);
+      });
+    return list;
+  }
+
+  /// id로 모임을 찾는다. 없으면 null.
+  Party? partyById(String id) => _repository.findById(id);
+
+  /// 저장소를 읽는다. 실패해도 앱은 뜬다(샘플 또는 빈 목록).
+  Future<void> load() async {
+    await _repository.load();
+    _isReady = true;
+    notifyListeners();
+  }
+
+  /// 새 모임을 만든다. 인원 이름은 공백을 정리하고 빈 줄은 버린다.
+  Future<Party> createParty({
+    required String title,
+    required List<String> memberNames,
+    int pooledFundKrw = 0,
+    int leaderIndex = 0,
+    String currency = CurrencyCodes.krw,
+    RateMode defaultRateMode = RateMode.paymentDate,
+    double? defaultExchangeRate,
+  }) async {
+    final List<String> names = <String>[
+      for (final String name in memberNames)
+        if (name.trim().isNotEmpty) name.trim(),
+    ];
+    final DateTime now = DateTime.now();
+    final Party party = Party(
+      id: _newId('p'),
+      title: title.trim(),
+      createdAt: now,
+      members: <Member>[
+        for (int i = 0; i < names.length; i++)
+          Member(
+            id: _newId('m'),
+            name: names[i],
+            isLeader:
+                (leaderIndex >= 0 && leaderIndex < names.length
+                    ? leaderIndex
+                    : 0) ==
+                i,
+          ),
+      ],
+      pooledFundKrw: pooledFundKrw > 0 ? pooledFundKrw : null,
+      currency: currency,
+      defaultRateMode: defaultRateMode,
+      defaultExchangeRate: defaultExchangeRate,
+    );
+    await _repository.upsert(party);
+    notifyListeners();
+    return party;
+  }
+
+  /// 모임을 통째로 저장한다(지출·참여자·총무 변경).
+  Future<void> saveParty(Party party) async {
+    await _repository.upsert(party);
+    notifyListeners();
+  }
+
+  /// 지출 1건을 더한다.
+  Future<void> addExpense({required Party party, required Expense expense}) {
+    return saveParty(
+      party.copyWith(expenses: <Expense>[...party.expenses, expense]),
+    );
+  }
+
+  /// 지출 1건을 교체한다(참여자 토글 결과 반영).
+  Future<void> replaceExpense({
+    required Party party,
+    required Expense expense,
+  }) {
+    return saveParty(
+      party.copyWith(
+        expenses: <Expense>[
+          for (final Expense item in party.expenses)
+            if (item.id == expense.id) expense else item,
+        ],
+      ),
+    );
+  }
+
+  /// 참여자를 한 명 더한다.
+  Future<void> addMember({required Party party, required String name}) {
+    final String trimmed = name.trim();
+    if (trimmed.isEmpty) {
+      return Future<void>.value();
+    }
+    return saveParty(
+      party.copyWith(
+        members: <Member>[
+          ...party.members,
+          Member(id: _newId('m'), name: trimmed),
+        ],
+      ),
+    );
+  }
+
+  /// 총무를 바꾼다. 바꾼 사람만 `isLeader`가 true가 된다.
+  Future<void> setLeader({required Party party, required String memberId}) {
+    return saveParty(
+      party.copyWith(
+        members: <Member>[
+          for (final Member member in party.members)
+            member.copyWith(isLeader: member.id == memberId),
+        ],
+      ),
+    );
+  }
+
+  /// 모임을 지운다.
+  Future<void> deleteParty(String partyId) async {
+    await _repository.delete(partyId);
+    notifyListeners();
+  }
+
+  /// 시안 확인용 샘플 모임으로 되돌린다.
+  Future<void> restoreSamples() async {
+    await _repository.resetToSamples();
+    notifyListeners();
+  }
+
+  /// 저장소 식별자 — 같은 마이크로초에 두 번 불려도 겹치지 않는다.
+  String _newId(String prefix) {
+    _idSeed += 1;
+    return '$prefix-${DateTime.now().microsecondsSinceEpoch}-$_idSeed';
+  }
+}

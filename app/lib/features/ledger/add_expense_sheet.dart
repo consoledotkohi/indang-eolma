@@ -1,0 +1,414 @@
+import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../core/models/models.dart';
+import '../../core/theme/app_colors.dart';
+import '../../core/theme/app_typography.dart';
+import '../../core/utils/expense_utils.dart';
+import '../../core/utils/formatters.dart';
+import '../../core/widgets/member_chip.dart';
+
+/// `+ 지출 추가` 바텀시트 — 지출명 · 차수 · 통화·금액 · 결제자 · 참여자.
+///
+/// 품목별 분할·영수증 스캔은 Commit 5에서 붙는다. 여기서는 균등 분할만 만든다.
+/// 저장하면 [Expense] 하나를 돌려주고, 화면이 모임에 붙여 정산 엔진에 넘긴다.
+class AddExpenseSheet extends StatefulWidget {
+  const AddExpenseSheet({super.key, required this.party});
+
+  /// 지출을 붙일 모임(통화 기본값·참여자 목록).
+  final Party party;
+
+  /// 시트를 열고 새 지출을 돌려준다(취소하면 null).
+  static Future<Expense?> show(BuildContext context, Party party) {
+    return showModalBottomSheet<Expense>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: AppColors.card,
+      barrierColor: const Color(0x66191F28),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+      ),
+      builder: (BuildContext context) => AddExpenseSheet(party: party),
+    );
+  }
+
+  @override
+  State<AddExpenseSheet> createState() => _AddExpenseSheetState();
+}
+
+class _AddExpenseSheetState extends State<AddExpenseSheet> {
+  final TextEditingController _title = TextEditingController();
+  final TextEditingController _round = TextEditingController();
+  final TextEditingController _amount = TextEditingController();
+  final TextEditingController _rate = TextEditingController();
+
+  late String _currency;
+  String? _payerId;
+  late Set<String> _participants;
+  String? _error;
+
+  static const List<String> _currencies = <String>[
+    CurrencyCodes.krw,
+    CurrencyCodes.cny,
+    CurrencyCodes.jpy,
+    CurrencyCodes.twd,
+    CurrencyCodes.usd,
+  ];
+
+  @override
+  void initState() {
+    super.initState();
+    _currency = widget.party.currency;
+    _participants = <String>{...widget.party.memberIds};
+    final List<String> rounds = orderedRoundLabels(widget.party.expenses);
+    _round.text = '${rounds.length + 1}차';
+    final double? rate = widget.party.defaultExchangeRate;
+    if (rate != null) {
+      _rate.text = formatDecimal(rate);
+    }
+  }
+
+  @override
+  void dispose() {
+    _title.dispose();
+    _round.dispose();
+    _amount.dispose();
+    _rate.dispose();
+    super.dispose();
+  }
+
+  bool get _isForeign => _currency != CurrencyCodes.krw;
+
+  double? get _amountValue =>
+      double.tryParse(_amount.text.trim().replaceAll(',', ''));
+
+  double? get _rateValue => double.tryParse(_rate.text.trim());
+
+  void _submit() {
+    final String title = _title.text.trim();
+    final double? amount = _amountValue;
+    if (title.isEmpty) {
+      setState(() => _error = '지출명을 적어 주세요');
+      return;
+    }
+    if (amount == null || amount <= 0) {
+      setState(() => _error = '금액을 적어 주세요');
+      return;
+    }
+    if (_participants.isEmpty) {
+      setState(() => _error = '참여자를 한 명 이상 골라 주세요');
+      return;
+    }
+    if (_isForeign && (_rateValue == null || _rateValue! <= 0)) {
+      setState(() => _error = '환율을 적어 주세요');
+      return;
+    }
+
+    final String roundLabel = _round.text.trim();
+    final Expense expense = Expense(
+      id: 'e-${DateTime.now().microsecondsSinceEpoch}',
+      title: title,
+      originalAmount: amount,
+      currency: _currency,
+      rateMode: widget.party.defaultRateMode,
+      exchangeRate: _isForeign ? _rateValue : null,
+      roundLabel: roundLabel.isEmpty ? null : roundLabel,
+      paidByMemberId: _payerId,
+      isFromPool: _payerId == null,
+      participantIds: <String>[
+        for (final Member member in widget.party.members)
+          if (_participants.contains(member.id)) member.id,
+      ],
+      paidAt: DateTime.now(),
+    );
+    Navigator.of(context).pop(expense);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final List<String> rounds = orderedRoundLabels(widget.party.expenses);
+    return Padding(
+      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+      child: SafeArea(
+        top: false,
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(20, 10, 20, 20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Center(
+                child: Container(
+                  width: 36,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFE5E8EB),
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 16),
+              Text('지출 추가', style: AppTypography.title),
+              const SizedBox(height: 16),
+              const _FieldLabel('지출명'),
+              TextField(
+                key: const Key('add-expense-title'),
+                controller: _title,
+                autofocus: true,
+                style: AppTypography.titleSm,
+                decoration: const InputDecoration(hintText: '훠궈 · 용가훠궈'),
+                onChanged: (_) => setState(() => _error = null),
+              ),
+              const SizedBox(height: 14),
+              const _FieldLabel('차수'),
+              Row(
+                children: <Widget>[
+                  Expanded(
+                    child: TextField(
+                      key: const Key('add-expense-round'),
+                      controller: _round,
+                      style: AppTypography.body,
+                      decoration: const InputDecoration(
+                        hintText: '1차',
+                        isDense: true,
+                        contentPadding: EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 12,
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  for (final String round in rounds.reversed.take(3))
+                    Padding(
+                      padding: const EdgeInsets.only(left: 4),
+                      child: _Pill(
+                        label: round,
+                        selected: _round.text.trim() == round,
+                        onTap: () => setState(() => _round.text = round),
+                      ),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 14),
+              const _FieldLabel('통화'),
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: <Widget>[
+                  for (final String currency in _currencies)
+                    _Pill(
+                      label: _currencyLabel(currency),
+                      selected: _currency == currency,
+                      onTap: () => setState(() {
+                        _currency = currency;
+                        _error = null;
+                      }),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 14),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: <Widget>[
+                        const _FieldLabel('금액'),
+                        TextField(
+                          key: const Key('add-expense-amount'),
+                          controller: _amount,
+                          keyboardType: const TextInputType.numberWithOptions(
+                            decimal: true,
+                          ),
+                          inputFormatters: <TextInputFormatter>[
+                            FilteringTextInputFormatter.allow(
+                              RegExp(r'[0-9.]'),
+                            ),
+                          ],
+                          style: AppTypography.titleSm,
+                          onChanged: (_) => setState(() => _error = null),
+                          decoration: InputDecoration(
+                            hintText: _isForeign ? '100' : '19500',
+                            suffixText: _isForeign ? _currency : '원',
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  if (_isForeign) ...<Widget>[
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: <Widget>[
+                          _FieldLabel('1 $_currency ='),
+                          TextField(
+                            key: const Key('add-expense-rate'),
+                            controller: _rate,
+                            keyboardType: const TextInputType.numberWithOptions(
+                              decimal: true,
+                            ),
+                            inputFormatters: <TextInputFormatter>[
+                              FilteringTextInputFormatter.allow(
+                                RegExp(r'[0-9.]'),
+                              ),
+                            ],
+                            style: AppTypography.titleSm,
+                            onChanged: (_) => setState(() => _error = null),
+                            decoration: const InputDecoration(
+                              hintText: '195',
+                              suffixText: '원',
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+              const SizedBox(height: 14),
+              const _FieldLabel('결제자'),
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: <Widget>[
+                  _Pill(
+                    label: '공금',
+                    selected: _payerId == null,
+                    onTap: () => setState(() => _payerId = null),
+                  ),
+                  for (final Member member in widget.party.members)
+                    MemberChip(
+                      key: Key('add-expense-payer-${member.id}'),
+                      name: member.name,
+                      isLeader: member.isLeader,
+                      selected: _payerId == member.id,
+                      showExcludedLabel: false,
+                      onTap: () => setState(() => _payerId = member.id),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 14),
+              _FieldLabel('참여자 ${_participants.length}명'),
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: <Widget>[
+                  for (final Member member in widget.party.members)
+                    MemberChip(
+                      key: Key('add-expense-participant-${member.id}'),
+                      name: member.name,
+                      isLeader: member.isLeader,
+                      selected: _participants.contains(member.id),
+                      onTap: () => setState(() {
+                        if (_participants.contains(member.id)) {
+                          _participants.remove(member.id);
+                        } else {
+                          _participants.add(member.id);
+                        }
+                        _error = null;
+                      }),
+                    ),
+                ],
+              ),
+              if (_error != null) ...<Widget>[
+                const SizedBox(height: 12),
+                Text(
+                  _error!,
+                  style: AppTypography.caption.copyWith(color: AppColors.red),
+                ),
+              ],
+              const SizedBox(height: 18),
+              SizedBox(
+                width: double.infinity,
+                height: 54,
+                child: FilledButton(
+                  key: const Key('add-expense-save'),
+                  onPressed: _submit,
+                  style: FilledButton.styleFrom(
+                    backgroundColor: AppColors.primary,
+                    foregroundColor: Colors.white,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(16),
+                    ),
+                    textStyle: AppTypography.button,
+                  ),
+                  child: const Text('지출 저장'),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+String _currencyLabel(String currency) {
+  return switch (currency) {
+    CurrencyCodes.krw => '원',
+    CurrencyCodes.cny => 'CNY',
+    CurrencyCodes.jpy => 'JPY',
+    CurrencyCodes.twd => 'TWD',
+    CurrencyCodes.usd => 'USD',
+    _ => currency,
+  };
+}
+
+class _FieldLabel extends StatelessWidget {
+  const _FieldLabel(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 6),
+      child: Text(
+        text,
+        style: AppTypography.captionSm.copyWith(color: AppColors.textTertiary),
+      ),
+    );
+  }
+}
+
+/// 통화·차수 선택용 작은 알약.
+class _Pill extends StatelessWidget {
+  const _Pill({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(14),
+        onTap: onTap,
+        child: Container(
+          height: 28,
+          padding: const EdgeInsets.symmetric(horizontal: 11),
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: selected ? AppColors.primarySoft : AppColors.chipBg,
+            borderRadius: BorderRadius.circular(14),
+          ),
+          child: Text(
+            label,
+            style: AppTypography.label.copyWith(
+              color: selected ? AppColors.primaryDeep : AppColors.textSecondary,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

@@ -12,6 +12,8 @@ dependencies:
   material_ui: ^1.1.0
   cupertino_icons: ^1.0.8
   flutter_svg: ^2.6.0
+  # 모임 JSON을 기기 Documents 폴더에 저장하기 위한 경로 조회 (Flutter 1st-party 플러그인).
+  path_provider: ^2.1.6
 
 dev_dependencies:
   flutter_test:
@@ -23,6 +25,20 @@ flutter:
 
   assets:
     - assets/icons/
+    - assets/fonts/README.md
 
-  # Pretendard OTF 5종은 Commit 3에서 assets/fonts/ 로 추가한다.
-  # 그때까지는 fontFamily: 'Pretendard' 지정 후 시스템 폰트로 폴백한다.
+  # 시안과 같은 서체(Pretendard 400/500/600/700/800)를 번들한다.
+  # OTF 5종 합계 약 7.6MB — 한글 전체 글리프 포함. 라이선스는 assets/fonts/README.md 참고.
+  fonts:
+    - family: Pretendard
+      fonts:
+        - asset: assets/fonts/Pretendard-Regular.otf
+          weight: 400
+        - asset: assets/fonts/Pretendard-Medium.otf
+          weight: 500
+        - asset: assets/fonts/Pretendard-SemiBold.otf
+          weight: 600
+        - asset: assets/fonts/Pretendard-Bold.otf
+          weight: 700
+        - asset: assets/fonts/Pretendard-ExtraBold.otf
+          weight: 800
