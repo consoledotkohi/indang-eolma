@@ -1,0 +1,28 @@
+name: indang_eolma
+description: "인당얼마 - 총무 모임 정산·더치페이 (Flutter + Workers)"
+publish_to: "none"
+version: 0.1.0+1
+
+environment:
+  sdk: ^3.14.3
+
+dependencies:
+  flutter:
+    sdk: flutter
+  material_ui: ^1.1.0
+  cupertino_icons: ^1.0.8
+  flutter_svg: ^2.6.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true
+
+  assets:
+    - assets/icons/
+
+  # Pretendard OTF 5종은 Commit 3에서 assets/fonts/ 로 추가한다.
+  # 그때까지는 fontFamily: 'Pretendard' 지정 후 시스템 폰트로 폴백한다.

@@ -1,0 +1,12 @@
+name = "indang-eolma-proxy"
+main = "src/index.ts"
+compatibility_date = "2025-01-01"
+workers_dev = true
+
+# 1일 10회/IP 제한은 Commit 5에서 KV 또는 Durable Object로 붙인다.
+# API 키는 여기 적지 않는다: `wrangler secret put GEMINI_API_KEY`
+[vars]
+GEMINI_MODEL = "gemini-2.5-flash"
+
+[observability]
+enabled = true

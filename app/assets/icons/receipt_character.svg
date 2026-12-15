@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- 인당얼마 오리지널 영수증 캐릭터 (원본: projects/indang-design/design.html ①홈 히어로) -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 34 40" role="img">
+  <title>인당얼마 영수증 캐릭터</title>
+  <path d="M3 2h28v33l-3.5-2.4-3.5 2.4-3.5-2.4L17 35l-3.5-2.4L10 35 6.5 32.6 3 35z" fill="#FFFFFF" stroke="#DCE3EA" stroke-width="1.4"/>
+  <rect x="7" y="8" width="20" height="2.4" rx="1.2" fill="#DCE3EA"/>
+  <rect x="7" y="13" width="13" height="2.4" rx="1.2" fill="#E7ECF1"/>
+  <circle cx="12.3" cy="21.4" r="1.7" fill="#3182F6"/>
+  <circle cx="21.7" cy="21.4" r="1.7" fill="#3182F6"/>
+  <path d="M13.4 25.2c1.9 1.7 4.3 1.7 6.2 0" stroke="#3182F6" stroke-width="1.6" stroke-linecap="round" fill="none"/>
+</svg>
