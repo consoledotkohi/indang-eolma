@@ -1,6 +1,7 @@
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/license/app_licenses.dart';
 import '../../core/models/models.dart';
 import '../../core/state/party_controller.dart';
 import '../../core/state/party_scope.dart';
@@ -439,6 +440,57 @@ class HomeScreen extends StatelessWidget {
                   thickness: 1,
                   color: AppColors.divider,
                 ),
+                // 번들 폰트(Pretendard)와 pub 패키지의 라이선스 고지 — 시트를 닫고
+                // Flutter 기본 라이선스 화면을 앱 라이트 테마 그대로 띄운다.
+                InkWell(
+                  key: const Key('settings-open-source-licenses'),
+                  borderRadius: BorderRadius.circular(12),
+                  onTap: () {
+                    Navigator.of(sheetContext).pop();
+                    showLicensePage(
+                      context: context,
+                      applicationName: AppLicenses.appName,
+                      applicationVersion: AppLicenses.appVersion,
+                      applicationLegalese: AppLicenses.appLegalese,
+                    );
+                  },
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 12),
+                    child: Row(
+                      children: <Widget>[
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: <Widget>[
+                              Text(
+                                '오픈소스 라이선스',
+                                style: AppTypography.bodyStrong,
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                'Pretendard 폰트 등 라이선스 고지',
+                                style: AppTypography.captionSm.copyWith(
+                                  color: AppColors.textTertiary,
+                                  fontWeight: FontWeight.w500,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const Icon(
+                          Icons.chevron_right,
+                          size: 20,
+                          color: AppColors.textTertiary,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                const Divider(
+                  height: 1,
+                  thickness: 1,
+                  color: AppColors.divider,
+                ),
                 Padding(
                   padding: const EdgeInsets.symmetric(vertical: 12),
                   child: Row(
@@ -447,7 +499,7 @@ class HomeScreen extends StatelessWidget {
                         child: Text('앱 정보', style: AppTypography.bodyStrong),
                       ),
                       Text(
-                        '인당얼마 0.1.0',
+                        '${AppLicenses.appName} ${AppLicenses.appVersion}',
                         style: AppTypography.captionSm.copyWith(
                           color: AppColors.textTertiary,
                         ),

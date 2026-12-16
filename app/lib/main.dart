@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'core/license/app_licenses.dart';
 import 'core/state/party_controller.dart';
 import 'core/state/party_scope.dart';
 import 'core/storage/app_prefs.dart';
@@ -13,6 +14,8 @@ import 'platform/app_services.dart';
 /// 저장소는 메모리로 물러나고 화면은 그대로 뜬다.
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  // 번들 폰트(Pretendard) 라이선스를 Flutter 라이선스 목록에 더한다.
+  AppLicenses.register();
   final AppServices services = await createAppServices();
   runApp(
     IndangEolmaApp(controller: services.controller, prefs: services.prefs),
