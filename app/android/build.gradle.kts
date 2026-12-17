@@ -19,6 +19,18 @@ subprojects {
     project.evaluationDependsOn(":app")
 }
 
+// AGP 9.3.1 lint bug: assembleRelease runs the lintVital tasks, and for plugin modules
+// (e.g. :image_picker_android) `lintVitalAnalyzeRelease` dies with
+// `NoSuchMethodError: JavaDocParser.parseDataItem`. That fails `flutter build apk --release`.
+// Release builds do not need lint results, so skip every lintVital task in all modules.
+subprojects {
+    tasks.configureEach {
+        if (name.startsWith("lintVital")) {
+            enabled = false
+        }
+    }
+}
+
 tasks.register<Delete>("clean") {
     delete(rootProject.layout.buildDirectory)
 }
