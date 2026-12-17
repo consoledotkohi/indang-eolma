@@ -1,6 +1,6 @@
 # 인당얼마 앱 (Flutter)
 
-인당얼마의 iOS · Android · Web 앱입니다. 프로젝트 소개 · 커밋 로드맵은 저장소 루트의 [README](../README.md), 색 · 타이포 · 컴포넌트 규칙은 [docs/DESIGN_SYSTEM.md](../docs/DESIGN_SYSTEM.md)에 있습니다.
+인당얼마의 iOS · Android · Web 앱입니다. 프로젝트 소개 · 커밋 로드맵은 저장소 루트의 [README](../README.md)에 있습니다.
 
 ```bash
 flutter pub get
@@ -23,7 +23,8 @@ lib/
 │   ├── engine/     정산 엔진(순수 함수)
 │   ├── models/     Party · Member · Expense · SettlementResult
 │   ├── storage/    PartyRepository · DraftRepository · AppPrefs — 파일/웹 저장소 · 샘플 모임
-│   ├── state/      PartyController(ChangeNotifier) · PartyScope
+│   ├── state/      PartyController · ScanQuotaController(ChangeNotifier) · 각 Scope
+│   ├── scan/       프록시 클라이언트 · EXIF 제거 · 검수 초안 · 스캔 한도(ScanQuota)
 │   ├── theme/      색 · 타이포 · 테마 토큰
 │   ├── utils/      금액 포맷터 · 차수/참여자 헬퍼 · 기준 환율표 · 정산 문구
 │   └── widgets/    카드 · 배지 · 참여자 칩
@@ -56,3 +57,11 @@ lib/
 - **플랫폼 분기** — `party_repository` · `draft_repository` · `app_prefs` · `receipt_storage` · `receipt_proxy_client` · `main`이 `dart:io`를 직접 쓰던 부분을 `*_io.dart` / `*_web.dart`로 나누고, 입구 파일이 `if (dart.library.js_interop)` 조건부 import·export로 한쪽만 컴파일한다. 목록·초안을 다루는 규칙은 `*_base.dart` 한 곳에만 둬서 두 플랫폼이 같은 JSON 포맷·같은 저장 실패 처리를 쓴다.
 - **웹에서 달라지는 것** — 저장은 `localStorage`, 영수증 PNG는 `<a download>` + `Blob`으로 브라우저 다운로드(`receipt_storage_web.dart`), 프록시 호출은 `fetch`(`receipt_transport_web.dart`). 영수증 전송 실패는 플랫폼마다 예외 타입이 달라 `ReceiptNetworkException`으로 감싸고 안내 문구는 클라이언트가 고른다.
 - **웹 타겟** — `app/web/`은 `flutter create --platforms=web .`로 만들고 `index.html`·`manifest.json`의 제목/설명을 `인당얼마 - 총무 모임 정산·더치페이`로 맞췄다. `flutter build web --release`로 빌드한다.
+
+## ⑩ 영수증 스캔 1일 10회 (Commit 10)
+
+- **모델은 flash-lite** — 프록시의 `GEMINI_MODEL` 기본값을 `gemini-2.5-flash-lite`로 바꿨다. 영수증에서 글자만 읽어 내면 되므로 더 무거운 모델을 쓸 이유가 없고, 하루 10회 한도라도 지연·비용을 줄이는 쪽이 사용자에게 낫다고 보았다.
+- **한도는 서버에** — 워커가 `/scan` 성공·한도 초과(429) 응답에 `rateLimit: { limit, remaining, resetSeconds }`를 담고, 같은 값을 `x-ratelimit-limit` · `x-ratelimit-remaining` · `x-ratelimit-reset` 헤더로도 내려준다. 웹 빌드가 헤더를 읽을 수 있게 CORS `access-control-expose-headers`에 넣었다. 본문과 헤더에 같은 값을 넣은 이유는, 웹은 `fetch` 응답 본문을 쓰고 네이티브는 본문·헤더 둘 다 볼 수 있어서다.
+- **앱의 배지** — `core/scan/scan_quota.dart`가 한도·남은 횟수·문구를 들고, `ScanQuotaController`(ChangeNotifier)가 `ScanQuotaScope`로 화면에 내려간다. 지출 추가 시트의 영수증 스캔 카드에 `오늘 9/10회 남음` 배지, 검수 화면 미리보기 아래에 `오늘 남은 스캔 9/10회` 한 줄을 두었다. 한도를 다 쓰면 배지가 `오늘 한도 소진 · 내일 초기화`로 바뀌고 스캔 버튼이 잠긴다.
+- **세는 자리** — 프록시 주소가 있는 빌드에서는 응답의 `rateLimit`이 기준이다(서버가 센 값). 데모·오프라인처럼 호출이 없는 경우에는 앱이 로컬에서 한 번씩 세고, 응답이 오면 그 값으로 덮어쓴다. 오늘 쓴 횟수는 `settings.json`의 `scanQuota`에 날짜와 함께 남기므로 자정이 지나면 0회로 돌아간다.
+- **샘플 영수증도 1회** — 프록시 주소가 없는 데모에서 샘플 영수증으로 검수 화면을 열어도 1회로 센다. 배지·잠금이 실제로 동작하는 것을 시안 그대로 확인할 수 있게 하려는 것이고, 서버 호출은 없다.

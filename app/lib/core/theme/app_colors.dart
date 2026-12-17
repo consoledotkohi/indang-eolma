@@ -2,7 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 /// 인당얼마 색상 토큰.
 ///
-/// 시안(`docs/DESIGN_SYSTEM.md`)에서 확정한 값만 담는다. 라이트 모드 전용이며
+/// 시안에서 확정한 값만 담는다. 라이트 모드 전용이며
 /// 다크 모드 토큰은 만들지 않는다(기획서 v1.1 「라이트 모드 고정」).
 abstract final class AppColors {
   // 배경 / 표면

@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import '../models/json_utils.dart';
+import '../scan/scan_quota.dart';
 import 'app_prefs_io.dart'
     if (dart.library.js_interop) 'app_prefs_web.dart'
     as impl;
@@ -20,6 +21,12 @@ abstract interface class AppPrefs {
 
   /// 최초 실행 가이드를 마쳤음을 저장한다.
   Future<void> setOnboardingCompleted(bool value);
+
+  /// 오늘 쓴 영수증 스캔 횟수와 한도 — 날짜가 바뀌었으면 0회로 돌아온다.
+  ScanQuota get scanQuota;
+
+  /// 오늘의 스캔 사용량을 오늘 날짜와 함께 저장한다.
+  Future<void> setScanQuota(ScanQuota quota);
 }
 
 /// 플랫폼 설정 저장소를 만든다 — 모바일은 앱 폴더의 `settings.json`, 웹은 `localStorage`.
@@ -30,8 +37,16 @@ Future<AppPrefs> createAppPrefs() => impl.createAppPrefs();
 /// 설정 하나가 늘어도 저장 포맷(`{"onboardingCompleted": true}`)에 키만 더하면 되고,
 /// 읽다 실패하면 기본값으로 시작해 앱을 막지 않는다.
 abstract class JsonAppPrefs implements AppPrefs {
+  JsonAppPrefs({DateTime Function()? clock}) : _clock = clock ?? DateTime.now;
+
   /// 최초 실행 가이드 완료 여부를 담는 키.
   static const String onboardingKey = 'onboardingCompleted';
+
+  /// 오늘 스캔 사용량을 담는 키 — `{ "date": "2026-12-17", "used": 3, "limit": 10 }`.
+  static const String scanQuotaKey = 'scanQuota';
+
+  /// 날짜 판단에 쓰는 시계(테스트에서 갈아끼운다).
+  final DateTime Function() _clock;
 
   Map<String, Object?> _values = <String, Object?>{};
 
@@ -43,6 +58,16 @@ abstract class JsonAppPrefs implements AppPrefs {
 
   @override
   bool get onboardingCompleted => _values[onboardingKey] == true;
+
+  @override
+  ScanQuota get scanQuota {
+    final Map<String, Object?> stored = asJsonMap(_values[scanQuotaKey]);
+    // 다른 날 쓴 기록은 세지 않는다 — 매일 0회에서 다시 시작한다.
+    if (asString(stored['date']) != _dayKey(_clock())) {
+      return const ScanQuota();
+    }
+    return ScanQuota.fromJson(stored);
+  }
 
   /// 지금 담긴 설정(진단·테스트용).
   Map<String, Object?> get values => Map<String, Object?>.unmodifiable(_values);
@@ -63,18 +88,46 @@ abstract class JsonAppPrefs implements AppPrefs {
   @override
   Future<void> setOnboardingCompleted(bool value) async {
     _values[onboardingKey] = value;
+    await _write();
+  }
+
+  @override
+  Future<void> setScanQuota(ScanQuota quota) async {
+    _values[scanQuotaKey] = <String, Object?>{
+      'date': _dayKey(_clock()),
+      ...quota.toJson(),
+    };
+    await _write();
+  }
+
+  /// 지금 담긴 설정을 파일에 쓴다.
+  Future<void> _write() async {
     await writeStored(
       '${const JsonEncoder.withIndent('  ').convert(_values)}\n',
     );
   }
 }
 
+/// 기기 시간대 기준 날짜 키 — `2026-12-17`.
+String _dayKey(DateTime now) {
+  final String month = now.month.toString().padLeft(2, '0');
+  final String day = now.day.toString().padLeft(2, '0');
+  return '${now.year}-$month-$day';
+}
+
 /// 파일·브라우저 없이 메모리에만 두는 설정(테스트·미리보기).
 class MemoryAppPrefs implements AppPrefs {
-  MemoryAppPrefs({this.onboardingCompleted = false});
+  MemoryAppPrefs({
+    this.onboardingCompleted = false,
+    this.scanQuota = const ScanQuota(),
+  });
 
   @override
   bool onboardingCompleted;
+
+  /// 오늘 쓴 스캔 횟수 — 테스트가 원하는 상태에서 시작하게 직접 넣을 수 있다.
+  @override
+  ScanQuota scanQuota;
 
   @override
   Future<void> load() async {}
@@ -82,5 +135,10 @@ class MemoryAppPrefs implements AppPrefs {
   @override
   Future<void> setOnboardingCompleted(bool value) async {
     onboardingCompleted = value;
+  }
+
+  @override
+  Future<void> setScanQuota(ScanQuota quota) async {
+    scanQuota = quota;
   }
 }

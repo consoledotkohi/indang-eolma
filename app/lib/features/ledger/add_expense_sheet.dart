@@ -2,11 +2,14 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/models/models.dart';
+import '../../core/scan/scan_quota.dart';
+import '../../core/state/scan_quota_scope.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_typography.dart';
 import '../../core/utils/expense_utils.dart';
 import '../../core/utils/formatters.dart';
 import '../../core/widgets/member_chip.dart';
+import '../../core/widgets/scan_quota_badge.dart';
 
 /// 지출 추가 시트의 결과 — 저장했거나, 영수증 스캔 검수 화면을 열어 달라는 요청.
 sealed class AddExpenseOutcome {
@@ -77,6 +80,9 @@ class _AddExpenseSheetState extends State<AddExpenseSheet> {
   /// 지금 보고 있는 탭 — 직접 입력 · 영수증 스캔 · 메모 붙여넣기.
   _ExpenseMode _mode = _ExpenseMode.manual;
 
+  /// 저장된 오늘 스캔 사용량을 한 번 읽었는지 — 시트를 열 때마다 최신으로 맞춘다.
+  bool _quotaSynced = false;
+
   static const List<String> _currencies = <String>[
     CurrencyCodes.krw,
     CurrencyCodes.cny,
@@ -95,6 +101,16 @@ class _AddExpenseSheetState extends State<AddExpenseSheet> {
     final double? rate = widget.party.defaultExchangeRate;
     if (rate != null) {
       _rate.text = formatDecimal(rate);
+    }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!_quotaSynced) {
+      _quotaSynced = true;
+      // 날짜가 바뀌었으면 0회로 돌아오게 저장된 값을 다시 읽는다.
+      ScanQuotaScope.maybeOf(context)?.refresh();
     }
   }
 
@@ -167,6 +183,8 @@ class _AddExpenseSheetState extends State<AddExpenseSheet> {
   @override
   Widget build(BuildContext context) {
     final List<String> rounds = orderedRoundLabels(widget.party.expenses);
+    final ScanQuota quota =
+        ScanQuotaScope.maybeOf(context)?.quota ?? const ScanQuota();
     return Padding(
       padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
       child: SafeArea(
@@ -196,7 +214,10 @@ class _AddExpenseSheetState extends State<AddExpenseSheet> {
               ),
               const SizedBox(height: 16),
               if (_mode == _ExpenseMode.scan)
-                _ScanEntryCard(onTap: _requestScan)
+                _ScanEntryCard(
+                  quota: quota,
+                  onTap: quota.isExhausted ? null : _requestScan,
+                )
               else if (_mode == _ExpenseMode.memo)
                 _MemoEntryCard(onTap: _requestMemo)
               else ...<Widget>[
@@ -560,13 +581,21 @@ class _TabButton extends StatelessWidget {
 }
 
 /// 영수증 스캔 탭 — 검수 화면으로 가는 카드.
+///
+/// 카드 아래쪽에 오늘 남은 스캔 횟수 배지(`오늘 9/10회 남음`)를 두고, 한도를 다 썼으면
+/// 버튼을 잠근다(다음 날 0시에 다시 채워진다).
 class _ScanEntryCard extends StatelessWidget {
-  const _ScanEntryCard({required this.onTap});
+  const _ScanEntryCard({required this.quota, required this.onTap});
 
-  final VoidCallback onTap;
+  /// 오늘 남은 스캔 횟수.
+  final ScanQuota quota;
+
+  /// 스캔 화면 열기 — 한도를 다 썼으면 null(버튼 잠금).
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
+    final bool exhausted = quota.isExhausted;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
@@ -599,6 +628,30 @@ class _ScanEntryCard extends StatelessWidget {
                   color: AppColors.amberText,
                 ),
               ),
+              const SizedBox(height: 12),
+              Row(
+                children: <Widget>[
+                  ScanQuotaBadge(
+                    key: const Key('add-expense-scan-quota'),
+                    quota: quota,
+                  ),
+                  const SizedBox(width: 7),
+                  Expanded(
+                    child: Text(
+                      exhausted
+                          ? '0시에 다시 채워져요'
+                          : '1일 ${quota.limit}회 · 사진 1장당 1회',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppTypography.captionSm.copyWith(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.textTertiary,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
             ],
           ),
         ),
@@ -610,14 +663,18 @@ class _ScanEntryCard extends StatelessWidget {
             key: const Key('add-expense-scan'),
             onPressed: onTap,
             style: FilledButton.styleFrom(
-              backgroundColor: AppColors.primary,
-              foregroundColor: Colors.white,
+              backgroundColor: exhausted ? AppColors.chipBg : AppColors.primary,
+              foregroundColor: exhausted
+                  ? AppColors.textTertiary
+                  : Colors.white,
+              disabledBackgroundColor: AppColors.chipBg,
+              disabledForegroundColor: AppColors.textTertiary,
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(16),
               ),
               textStyle: AppTypography.button,
             ),
-            child: const Text('영수증 스캔'),
+            child: Text(exhausted ? '오늘 스캔을 다 썼어요' : '영수증 스캔'),
           ),
         ),
       ],

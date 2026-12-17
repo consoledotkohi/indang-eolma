@@ -22,13 +22,16 @@ import 'scan_presets.dart';
 
 /// 프록시 호출 실패 — 화면은 이 예외의 [message]를 그대로 안내에 쓴다.
 class ReceiptProxyException implements Exception {
-  const ReceiptProxyException(this.message, {this.statusCode});
+  const ReceiptProxyException(this.message, {this.statusCode, this.rateLimit});
 
   /// 사용자에게 보여 줄 짧은 안내.
   final String message;
 
   /// HTTP 상태 코드(응답을 받은 경우).
   final int? statusCode;
+
+  /// 프록시가 함께 알려 준 오늘 남은 스캔 횟수(429·성공 모두). 없으면 null.
+  final ReceiptRateLimit? rateLimit;
 
   @override
   String toString() => 'ReceiptProxyException($statusCode): $message';
@@ -214,6 +217,7 @@ class ReceiptProxyClient {
             ? message
             : statusMessage(response.statusCode),
         statusCode: response.statusCode,
+        rateLimit: ReceiptRateLimit.tryParse(decoded?['rateLimit']),
       );
     }
     if (decoded == null) {
@@ -234,6 +238,10 @@ class ReceiptProxyClient {
               if (entry.key is String) entry.key! as String: entry.value,
           }
         : decoded;
+    // 한도는 응답 최상위에 실려 온다 — `receipt`로 한 겹 감싸 온 응답도 읽게 옮긴다.
+    if (!receipt.containsKey('rateLimit') && decoded['rateLimit'] != null) {
+      receipt['rateLimit'] = decoded['rateLimit'];
+    }
 
     final ReceiptScanResult result = ReceiptScanResult.fromJson(
       receipt,

@@ -12,7 +12,8 @@ base64로 보내고, 워커가 Gemini Vision으로 읽어 **품목·합계·통�
 - **EXIF 제거는 앱에서.** 위치·기기 메타데이터는 앱이 보내기 전에 지웁니다
   (`app/lib/core/scan/jpeg_exif.dart`). 워커는 그 결과만 받습니다.
 - **요청 제한.** IP당 하루 10회(기본값, `RATE_LIMIT_PER_DAY`로 조정), 본문 5MB 상한,
-  선택적으로 앱 토큰(`x-app-token`).
+  선택적으로 앱 토큰(`x-app-token`). 남은 횟수는 응답 본문의 `rateLimit`과
+  `x-ratelimit-*` 헤더에 함께 실립니다.
 - **통화 3모드.** 앱은 KRW 기준 금액만 저장하고, 응답에는 통화 코드와 원본 금액을 함께 담습니다.
 
 ## 구조
@@ -33,9 +34,11 @@ proxy/
 ### `GET /health`
 
 ```json
-{ "ok": true, "service": "indang-eolma-proxy", "model": "gemini-2.5-flash",
+{ "ok": true, "service": "indang-eolma-proxy", "model": "gemini-2.5-flash-lite",
   "geminiKeyConfigured": true, "dailyLimit": 10, "rateLimitStore": "kv" }
 ```
+
+모델은 `GEMINI_MODEL` 환경변수로 바꿉니다(기본 `gemini-2.5-flash-lite`).
 
 ### `POST /scan`
 
@@ -50,8 +53,22 @@ proxy/
 ```json
 { "ok": true, "storeName": "훠궈", "currency": "CNY",
   "items": [ { "name": "소고기 세트", "quantity": 1, "unitAmount": 58 } ],
-  "totalAmount": 100, "confidence": 0.82, "remaining": 9 }
+  "totalAmount": 100, "confidence": 0.82, "remaining": 9,
+  "rateLimit": { "limit": 10, "remaining": 9, "resetSeconds": 43200 } }
 ```
+
+성공·한도 초과 응답에는 같은 값을 HTTP 헤더로도 담습니다 — 앱이 오늘 남은 횟수를 배지로
+보여 주는 데 씁니다.
+
+| 헤더 | 뜻 |
+|---|---|
+| `x-ratelimit-limit` | 하루 한도(10) |
+| `x-ratelimit-remaining` | 오늘 남은 횟수 |
+| `x-ratelimit-reset` | 한도 초기화까지 남은 초 |
+| `retry-after` | 한도 초과(429) 때 같은 값 |
+
+웹 빌드는 이 헤더를 읽으려면 CORS 노출 목록에 있어야 하므로,
+`access-control-expose-headers`에 네 이름을 넣어 두었습니다.
 
 - `totalAmount`가 품목 합보다 크면(부가세·봉사료) 차액을 `세금 · 봉사료` 줄로 넣어 합계를 맞춥니다.
 - `totalAmount`가 품목 합보다 작으면 OCR 오류로 보고 품목 합을 씁니다.
@@ -64,7 +81,7 @@ proxy/
 | 400 | `invalid_request` / `missing_image` / `invalid_image` | 본문·사진 형식 문제 |
 | 401 | `unauthorized` | `APP_TOKEN`을 설정한 경우 토큰 불일치 |
 | 413 | `too_large` | 본문이 `MAX_BODY_BYTES` 초과 |
-| 429 | `rate_limited` | IP당 하루 한도 초과 (`retry-after` 초) |
+| 429 | `rate_limited` | IP당 하루 한도 초과 (`retry-after` 초, `rateLimit` 포함) |
 | 502 | `gemini_failed` / `gemini_unreachable` / `unreadable_receipt` / `no_items` | 인식 실패 |
 | 503 | `not_configured` | `GEMINI_API_KEY` 미설정 |
 
@@ -74,7 +91,7 @@ proxy/
 npm install
 cp .dev.vars.example .dev.vars   # GEMINI_API_KEY (선택: APP_TOKEN) 채우기
 npm run dev                      # http://localhost:8787/health
-npm run test                     # node --test (외부 네트워크 없이 41개)
+npm run test                     # node --test (외부 네트워크 없이 43개)
 npm run typecheck                # tsc --noEmit
 npm run check                    # typecheck + test
 npm run deploy                   # wrangler deploy

@@ -8,13 +8,17 @@ import '../../core/scan/receipt_proxy_client.dart';
 import '../../core/scan/receipt_scan_result.dart';
 import '../../core/scan/scan_draft.dart';
 import '../../core/scan/scan_presets.dart';
+import '../../core/scan/scan_quota.dart';
 import '../../core/state/party_controller.dart';
 import '../../core/state/party_scope.dart';
+import '../../core/state/scan_quota_controller.dart';
+import '../../core/state/scan_quota_scope.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_typography.dart';
 import '../../core/utils/expense_utils.dart';
 import '../../core/utils/formatters.dart';
 import '../../core/widgets/draft_restore_banner.dart';
+import '../../core/widgets/scan_quota_badge.dart';
 import 'scan_review_sheets.dart';
 import 'scan_review_widgets.dart';
 
@@ -102,6 +106,12 @@ class _ScanReviewScreenState extends State<ScanReviewScreen> {
   /// 초안 저장소를 잡을 때 쓴다 — `dispose`에서는 `context`를 다시 볼 수 없다.
   PartyController? _controller;
 
+  /// 오늘 남은 스캔 횟수 상태 — 스캔할 때마다 줄어들고 배지에 보인다.
+  ScanQuotaController? _quota;
+
+  /// 저장된 오늘 사용량을 한 번 읽었는지.
+  bool _quotaSynced = false;
+
   /// 디바운스 타이머 — 마지막 수정에서 250ms 쉬면 저장한다.
   Timer? _saveTimer;
 
@@ -126,6 +136,12 @@ class _ScanReviewScreenState extends State<ScanReviewScreen> {
     }
     _initialized = true;
     _controller = PartyScope.maybeOf(context);
+    _quota = ScanQuotaScope.maybeOf(context);
+    if (!_quotaSynced) {
+      _quotaSynced = true;
+      // 날짜가 바뀌었으면 0회로 돌아오게 저장된 값을 다시 읽는다.
+      _quota?.refresh();
+    }
     // 새 사진·새 인식 결과가 있으면 그 값을 쓴다. 없을 때만(프리셋·이어쓰기)
     // 저장된 초안을 먼저 살펴본다.
     final bool hasNewScan = widget.imageBytes != null || widget.result != null;
@@ -138,17 +154,51 @@ class _ScanReviewScreenState extends State<ScanReviewScreen> {
         return;
       }
     }
+    // 오늘 한도를 다 썼으면 새 스캔은 시작하지 않는다 — 화면이 안내를 띄운다.
+    if (_quotaExhausted) {
+      return;
+    }
     if (widget.result != null) {
       _applyResult(party, widget.result!);
       return;
     }
     final Uint8List? bytes = widget.imageBytes;
     if (bytes == null) {
+      // 프록시 주소가 없는 데모 — 샘플 영수증으로 여는 것도 1회로 센다(서버 호출은 없다).
+      _countScan();
       _applyResult(party, ScanPresets.demoReceipt());
       return;
     }
     _scanning = true;
     unawaited(_runScan(party, bytes));
+  }
+
+  /// 오늘 한도를 다 썼는지.
+  bool get _quotaExhausted => _quota?.quota.isExhausted ?? false;
+
+  /// 스캔 한 번을 오늘 사용량에 더한다 — 프록시 응답의 `rateLimit`이 오면 덮어쓴다.
+  ///
+  /// 첫 진입(`didChangeDependencies`)에서도 부르므로 빌드가 끝난 뒤로 미룬다 —
+  /// 스코프가 빌드 중에 다시 그려지지 않게.
+  void _countScan() {
+    final ScanQuotaController? controller = _quota;
+    if (controller == null) {
+      return;
+    }
+    WidgetsBinding.instance.addPostFrameCallback(
+      (_) => unawaited(controller.recordScan()),
+    );
+  }
+
+  /// 프록시가 알려 준 남은 횟수로 배지를 맞춘다(응답에 없으면 그대로 둔다).
+  void _syncQuota(ReceiptRateLimit? limit) {
+    final ScanQuotaController? controller = _quota;
+    if (controller == null || limit == null) {
+      return;
+    }
+    unawaited(
+      controller.syncFromServer(limit: limit.limit, remaining: limit.remaining),
+    );
   }
 
   /// 인식 결과를 검수 상태로 옮긴다 — 첫 진입과 재스캔이 같은 자리를 쓴다.
@@ -169,6 +219,8 @@ class _ScanReviewScreenState extends State<ScanReviewScreen> {
 
   /// 사진을 프록시로 보내 품목을 받는다. EXIF 제거는 클라이언트가 한다.
   Future<void> _runScan(Party party, Uint8List bytes) async {
+    // 서버도 호출을 받은 순간 세므로 앱도 먼저 한 번 센다 — 응답의 rateLimit이 오면 맞춘다.
+    _countScan();
     try {
       final ReceiptScanResult result = await _client.scan(
         jpegBytes: bytes,
@@ -177,12 +229,15 @@ class _ScanReviewScreenState extends State<ScanReviewScreen> {
       if (!mounted) {
         return;
       }
+      _syncQuota(result.rateLimit);
       setState(() {
         _scanning = false;
         _scanError = null;
         _applyResult(party, result);
       });
     } on ReceiptProxyException catch (error) {
+      // 한도 초과(429) 응답도 같은 모양으로 남은 횟수를 알려 준다.
+      _syncQuota(error.rateLimit);
       if (!mounted) {
         return;
       }
@@ -275,6 +330,13 @@ class _ScanReviewScreenState extends State<ScanReviewScreen> {
       );
     }
     if (draft == null) {
+      final ScanQuota quota = _quota?.quota ?? const ScanQuota();
+      if (_scanError == null && quota.isExhausted) {
+        return _MessageScaffold(
+          message: '오늘 스캔 ${quota.limit}회를 다 썼어요 · 내일 다시 채워져요',
+          onBack: _cancel,
+        );
+      }
       return _MessageScaffold(
         message: _scanError ?? '영수증을 읽지 못했어요',
         onBack: _cancel,
@@ -332,6 +394,13 @@ class _ScanReviewScreenState extends State<ScanReviewScreen> {
                     totalText: formatMoney(draft.total, draft.currency),
                     participantCount: draft.participantCount,
                     onEditStoreName: _editStoreName,
+                  ),
+                  const SizedBox(height: 10),
+                  ScanQuotaLine(
+                    key: const Key('scan-review-quota'),
+                    quota:
+                        ScanQuotaScope.maybeOf(context)?.quota ??
+                        const ScanQuota(),
                   ),
                   const ScanNoticeBanner(),
                   const SizedBox(height: 11),

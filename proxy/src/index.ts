@@ -24,13 +24,14 @@ import {
   KvRateLimiter,
   MemoryRateLimiter,
   type KvLike,
+  type RateLimitDecision,
   type RateLimiter,
 } from './rate_limit.ts';
 
 export interface Env {
   /** `wrangler secret put GEMINI_API_KEY` 로 넣는다. 코드·설정에 적지 않는다. */
   GEMINI_API_KEY?: string;
-  /** 사용할 모델(기본 `gemini-2.5-flash`). */
+  /** 사용할 모델(기본 `gemini-2.5-flash-lite`). */
   GEMINI_MODEL?: string;
   /** 앱과 공유하는 토큰. 넣으면 `x-app-token` 헤더가 맞아야 호출된다. */
   APP_TOKEN?: string;
@@ -45,7 +46,7 @@ export interface Env {
 }
 
 const SERVICE = 'indang-eolma-proxy';
-const DEFAULT_MODEL = 'gemini-2.5-flash';
+const DEFAULT_MODEL = 'gemini-2.5-flash-lite';
 const DEFAULT_DAILY_LIMIT = 10;
 const DEFAULT_MAX_BODY_BYTES = 5 * 1024 * 1024;
 
@@ -63,7 +64,45 @@ function corsHeaders(env: Env): Record<string, string> {
     'access-control-allow-origin': env.ALLOWED_ORIGIN ?? '*',
     'access-control-allow-methods': 'GET,POST,OPTIONS',
     'access-control-allow-headers': 'content-type,x-app-token',
+    // 웹 빌드가 남은 횟수 헤더를 읽으려면 노출 목록에 있어야 한다.
+    'access-control-expose-headers': RATE_LIMIT_HEADERS.join(','),
     'access-control-max-age': '86400',
+  };
+}
+
+/** 한도 정보를 담는 응답 헤더 이름 — 앱이 본문 없이도 읽을 수 있게 함께 내려준다. */
+const RATE_LIMIT_HEADERS = [
+  'x-ratelimit-limit',
+  'x-ratelimit-remaining',
+  'x-ratelimit-reset',
+  'retry-after',
+] as const;
+
+/** 응답 본문의 `rateLimit` — 앱이 오늘 남은 횟수를 배지로 보여 준다. */
+interface RateLimitInfo {
+  /** 하루 한도. */
+  limit: number;
+  /** 오늘 남은 횟수. */
+  remaining: number;
+  /** 한도가 초기화되기까지 남은 초. */
+  resetSeconds: number;
+}
+
+function rateLimitInfo(decision: RateLimitDecision): RateLimitInfo {
+  return {
+    limit: decision.limit,
+    remaining: decision.remaining,
+    resetSeconds: decision.resetSeconds,
+  };
+}
+
+function rateLimitHeaders(
+  decision: RateLimitDecision,
+): Record<string, string> {
+  return {
+    'x-ratelimit-limit': String(decision.limit),
+    'x-ratelimit-remaining': String(decision.remaining),
+    'x-ratelimit-reset': String(decision.resetSeconds),
   };
 }
 
@@ -89,9 +128,23 @@ function failure(
   status: number,
   error: string,
   message: string,
-  extra: Record<string, string> = {},
+  options: {
+    headers?: Record<string, string>;
+    /** 한도에 걸린 응답이면 오늘 남은 횟수를 본문에도 담는다. */
+    rateLimit?: RateLimitDecision;
+  } = {},
 ): Response {
-  return json(env, { ok: false, error, message }, status, extra);
+  return json(
+    env,
+    {
+      ok: false,
+      error,
+      message,
+      ...(options.rateLimit ? { rateLimit: rateLimitInfo(options.rateLimit) } : {}),
+    },
+    status,
+    options.headers ?? {},
+  );
 }
 
 /** 환경변수 숫자 읽기 — 잘못 적혀 있으면 기본값. */
@@ -145,7 +198,7 @@ export default {
           405,
           'method_not_allowed',
           'POST로만 호출할 수 있어요',
-          { allow: 'POST, OPTIONS' },
+          { headers: { allow: 'POST, OPTIONS' } },
         );
       }
       return handleScan(request, env);
@@ -235,7 +288,13 @@ export async function handleScan(
       429,
       'rate_limited',
       '오늘 영수증 스캔 횟수를 다 썼어요. 내일 다시 시도해 주세요',
-      { 'retry-after': String(decision.resetSeconds) },
+      {
+        headers: {
+          'retry-after': String(decision.resetSeconds),
+          ...rateLimitHeaders(decision),
+        },
+        rateLimit: decision,
+      },
     );
   }
 
@@ -302,11 +361,18 @@ export async function handleScan(
     );
   }
 
-  return json(env, {
-    ok: true,
-    ...receipt,
-    remaining: decision.remaining,
-  });
+  return json(
+    env,
+    {
+      ok: true,
+      ...receipt,
+      // `remaining`은 예전 앱과의 호환을 위해 남긴다 — 새 앱은 `rateLimit`을 읽는다.
+      remaining: decision.remaining,
+      rateLimit: rateLimitInfo(decision),
+    },
+    200,
+    rateLimitHeaders(decision),
+  );
 }
 
 function tooLarge(env: Env): Response {

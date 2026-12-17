@@ -3,6 +3,8 @@ import 'package:material_ui/material_ui.dart';
 import 'core/license/app_licenses.dart';
 import 'core/state/party_controller.dart';
 import 'core/state/party_scope.dart';
+import 'core/state/scan_quota_controller.dart';
+import 'core/state/scan_quota_scope.dart';
 import 'core/storage/app_prefs.dart';
 import 'core/theme/app_theme.dart';
 import 'features/onboarding/onboarding_gate.dart';
@@ -23,30 +25,60 @@ Future<void> main() async {
 }
 
 /// 인당얼마 — 총무 모임 정산·더치페이.
-class IndangEolmaApp extends StatelessWidget {
+class IndangEolmaApp extends StatefulWidget {
   const IndangEolmaApp({
     super.key,
     required this.controller,
     required this.prefs,
+    this.scanQuota,
   });
 
   /// 모임 목록 상태(저장소 포함).
   final PartyController controller;
 
-  /// 앱 설정 — 첫 실행 가이드를 이미 봤는지 판단한다.
+  /// 앱 설정 — 첫 실행 가이드를 이미 봤는지, 오늘 스캔을 몇 번 썼는지.
   final AppPrefs prefs;
+
+  /// 오늘 남은 스캔 횟수 상태(테스트 주입용). 없으면 [prefs]로 만든다.
+  final ScanQuotaController? scanQuota;
+
+  @override
+  State<IndangEolmaApp> createState() => _IndangEolmaAppState();
+}
+
+class _IndangEolmaAppState extends State<IndangEolmaApp> {
+  late final ScanQuotaController _scanQuota =
+      widget.scanQuota ?? ScanQuotaController(prefs: widget.prefs);
+
+  @override
+  void initState() {
+    super.initState();
+    // 저장된 오늘 사용량을 한 번 읽어 둔다(날짜가 바뀌었으면 0회).
+    _scanQuota.refresh();
+  }
+
+  @override
+  void dispose() {
+    if (widget.scanQuota == null) {
+      _scanQuota.dispose();
+    }
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
     return PartyScope(
-      controller: controller,
-      child: MaterialApp(
-        title: '인당얼마',
-        debugShowCheckedModeBanner: false,
-        // 기획서 v1.1: 라이트 모드 고정. 기기 다크 모드 설정을 따르지 않는다.
-        theme: AppTheme.light,
-        themeMode: ThemeMode.light,
-        home: OnboardingGate(prefs: prefs),
+      controller: widget.controller,
+      child: ScanQuotaScope(
+        controller: _scanQuota,
+        child: MaterialApp(
+          title: '인당얼마',
+          debugShowCheckedModeBanner: false,
+          // 기획서 v1.1: 라이트 모드 고정. 기기 다크 모드 설정을 따르지 않는다.
+          theme: AppTheme.light,
+          themeMode: ThemeMode.light,
+          home: OnboardingGate(prefs: widget.prefs),
+        ),
       ),
     );
   }

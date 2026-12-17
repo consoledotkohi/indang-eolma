@@ -296,6 +296,79 @@ void main() {
     });
   });
 
+  group('ReceiptProxyClient — 오늘 남은 스캔 횟수', () {
+    test('성공 응답의 rateLimit을 결과에 담는다', () async {
+      final ReceiptProxyClient client = ReceiptProxyClient(
+        baseUrl: 'https://proxy.example.workers.dev',
+        transport: jsonTransport(
+          jsonEncode(<String, Object?>{
+            ...jsonDecode(successBody()) as Map<String, Object?>,
+            'rateLimit': <String, Object?>{
+              'limit': 10,
+              'remaining': 9,
+              'resetSeconds': 43200,
+            },
+          }),
+        ),
+      );
+
+      final ReceiptScanResult result = await client.scan(
+        jpegBytes: buildTestJpeg(),
+      );
+      expect(
+        result.rateLimit,
+        const ReceiptRateLimit(limit: 10, remaining: 9, resetSeconds: 43200),
+      );
+    });
+
+    test('한도 초과(429)도 남은 횟수를 예외에 담는다', () async {
+      final ReceiptProxyClient client = ReceiptProxyClient(
+        baseUrl: 'https://proxy.example.workers.dev',
+        transport: jsonTransport(
+          jsonEncode(<String, Object?>{
+            'ok': false,
+            'error': 'rate_limited',
+            'message': '오늘 영수증 스캔 횟수를 다 썼어요. 내일 다시 시도해 주세요',
+            'rateLimit': <String, Object?>{
+              'limit': 10,
+              'remaining': 0,
+              'resetSeconds': 60,
+            },
+          }),
+          statusCode: 429,
+        ),
+      );
+
+      await expectLater(
+        client.scan(jpegBytes: buildTestJpeg()),
+        throwsA(
+          isA<ReceiptProxyException>().having(
+            (ReceiptProxyException e) => e.rateLimit,
+            'rateLimit',
+            const ReceiptRateLimit(limit: 10, remaining: 0, resetSeconds: 60),
+          ),
+        ),
+      );
+    });
+
+    test('rateLimit이 없거나 깨졌으면 null로 둔다', () async {
+      final ReceiptProxyClient client = ReceiptProxyClient(
+        baseUrl: 'https://proxy.example.workers.dev',
+        transport: jsonTransport(
+          jsonEncode(<String, Object?>{
+            ...jsonDecode(successBody()) as Map<String, Object?>,
+            'rateLimit': <String, Object?>{'limit': 0, 'remaining': 5},
+          }),
+        ),
+      );
+
+      final ReceiptScanResult result = await client.scan(
+        jpegBytes: buildTestJpeg(),
+      );
+      expect(result.rateLimit, isNull);
+    });
+  });
+
   group('ReceiptProxyClient — 설정 없음(데모)', () {
     test('주소가 없으면 시안용 프리셋을 돌려주고 네트워크를 타지 않는다', () async {
       final FakeTransport transport = FakeTransport(

@@ -5,6 +5,7 @@
 library;
 
 import '../models/currency.dart';
+import '../models/json_utils.dart';
 
 /// 영수증의 품목 1줄 — 이름 · 수량 · 단가.
 class ReceiptScanItem {
@@ -82,6 +83,7 @@ class ReceiptScanResult {
     required this.totalAmount,
     this.confidence,
     this.isDemo = false,
+    this.rateLimit,
   });
 
   /// 프록시 응답(JSON)을 정규화한다.
@@ -131,6 +133,9 @@ class ReceiptScanResult {
       totalAmount: total != null && total > 0 ? total.toDouble() : itemSum,
       confidence: confidence?.clamp(0, 1).toDouble(),
       isDemo: isDemo,
+      rateLimit: ReceiptRateLimit.tryParse(
+        json['rateLimit'] ?? json['rate_limit'],
+      ),
     );
   }
 
@@ -152,6 +157,9 @@ class ReceiptScanResult {
   /// 프록시가 설정되지 않았을 때 쓴 시안용 샘플인지.
   final bool isDemo;
 
+  /// 프록시가 알려 준 오늘 남은 스캔 횟수. 응답에 없으면 null.
+  final ReceiptRateLimit? rateLimit;
+
   /// 품목 합계 — 사용자가 품목을 고치면 이 값이 합계가 된다.
   double get itemTotal => items.fold<double>(
     0,
@@ -170,8 +178,66 @@ class ReceiptScanResult {
       ],
       'totalAmount': totalAmount,
       if (confidence != null) 'confidence': confidence,
+      if (rateLimit != null) 'rateLimit': rateLimit!.toJson(),
     };
   }
+}
+
+/// 프록시가 알려 준 1일 스캔 한도와 오늘 남은 횟수 — 앱 배지의 기준.
+///
+/// 워커는 성공(200)과 한도 초과(429) 응답 모두에 같은 모양으로 담아 준다.
+class ReceiptRateLimit {
+  const ReceiptRateLimit({
+    required this.limit,
+    required this.remaining,
+    this.resetSeconds,
+  });
+
+  /// 응답의 `rateLimit`을 읽는다. 모양이 다르면 null(배지는 앱이 센 값을 쓴다).
+  static ReceiptRateLimit? tryParse(Object? raw) {
+    if (raw is! Map<Object?, Object?>) {
+      return null;
+    }
+    final Map<String, Object?> json = <String, Object?>{
+      for (final MapEntry<Object?, Object?> entry in raw.entries)
+        if (entry.key is String) entry.key! as String: entry.value,
+    };
+    final int limit = asInt(json['limit'], fallback: 0);
+    final int remaining = asInt(json['remaining'], fallback: -1);
+    if (limit <= 0 || remaining < 0) {
+      return null;
+    }
+    return ReceiptRateLimit(
+      limit: limit,
+      remaining: remaining.clamp(0, limit),
+      resetSeconds: asIntOrNull(json['resetSeconds']),
+    );
+  }
+
+  /// 하루 한도.
+  final int limit;
+
+  /// 오늘 남은 횟수.
+  final int remaining;
+
+  /// 한도가 초기화되기까지 남은 초.
+  final int? resetSeconds;
+
+  Map<String, Object?> toJson() => <String, Object?>{
+    'limit': limit,
+    'remaining': remaining,
+    if (resetSeconds != null) 'resetSeconds': resetSeconds,
+  };
+
+  @override
+  bool operator ==(Object other) =>
+      other is ReceiptRateLimit &&
+      other.limit == limit &&
+      other.remaining == remaining &&
+      other.resetSeconds == resetSeconds;
+
+  @override
+  int get hashCode => Object.hash(limit, remaining, resetSeconds);
 }
 
 /// 통화 코드 정규화 — 대문자 3글자만 받는다.

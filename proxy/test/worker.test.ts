@@ -56,7 +56,7 @@ function geminiReceipt(): unknown {
 function makeEnv(overrides: Partial<Env> = {}): Env {
   return {
     GEMINI_API_KEY: 'test-key',
-    GEMINI_MODEL: 'gemini-2.5-flash',
+    GEMINI_MODEL: 'gemini-2.5-flash-lite',
     RATE_LIMIT: new FakeKv(),
     ...overrides,
   };
@@ -78,6 +78,24 @@ function scanRequest(
   });
 }
 
+test('모델을 지정하지 않으면 flash-lite로 부른다', async () => {
+  let calledUrl = '';
+  globalThis.fetch = async (input) => {
+    calledUrl = String(input);
+    return geminiResponse(geminiReceipt());
+  };
+
+  const response = await worker.fetch(
+    scanRequest(),
+    makeEnv({ GEMINI_MODEL: undefined }),
+  );
+  assert.equal(response.status, 200);
+  assert.match(
+    calledUrl,
+    /models\/gemini-2\.5-flash-lite:generateContent$/,
+  );
+});
+
 const originalFetch = globalThis.fetch;
 
 afterEach(() => {
@@ -95,7 +113,7 @@ test('GET /health — 서비스·모델·키 설정 여부를 알려 준다', as
   const body = (await response.json()) as Record<string, unknown>;
   assert.equal(body.ok, true);
   assert.equal(body.service, 'indang-eolma-proxy');
-  assert.equal(body.model, 'gemini-2.5-flash');
+  assert.equal(body.model, 'gemini-2.5-flash-lite');
   assert.equal(body.geminiKeyConfigured, true);
   assert.equal(body.dailyLimit, 10);
   assert.equal(body.rateLimitStore, 'kv');
@@ -221,7 +239,10 @@ test('정상 요청은 정규화된 영수증을 돌려준다', async () => {
   const response = await worker.fetch(scanRequest(), makeEnv());
   assert.equal(response.status, 200);
   assert.equal(response.headers.get('cache-control'), 'no-store');
-  assert.match(calledUrl, /models\/gemini-2\.5-flash:generateContent$/);
+  assert.match(
+    calledUrl,
+    /models\/gemini-2\.5-flash-lite:generateContent$/,
+  );
 
   const headers = calledInit?.headers as Record<string, string>;
   assert.equal(headers['x-goog-api-key'], 'test-key');
@@ -238,6 +259,14 @@ test('정상 요청은 정규화된 영수증을 돌려준다', async () => {
   assert.equal(body.totalAmount, 78);
   assert.equal((body.items as unknown[]).length, 2);
   assert.equal(body.remaining, 9);
+  // 남은 횟수는 본문과 헤더 두 곳에 같은 값으로 실린다.
+  const rateLimit = body.rateLimit as Record<string, unknown>;
+  assert.equal(rateLimit.limit, 10);
+  assert.equal(rateLimit.remaining, 9);
+  assert.ok(Number(rateLimit.resetSeconds) > 0);
+  assert.equal(response.headers.get('x-ratelimit-limit'), '10');
+  assert.equal(response.headers.get('x-ratelimit-remaining'), '9');
+  assert.ok(Number(response.headers.get('x-ratelimit-reset')) > 0);
   // 사진 원문은 응답에 다시 담지 않는다.
   assert.equal(JSON.stringify(body).includes('AAAA'), false);
 });
@@ -310,10 +339,34 @@ test('하루 한도를 넘으면 429와 retry-after', async () => {
   const second = await worker.fetch(scanRequest(), env);
   assert.equal(second.status, 429);
   assert.ok(Number(second.headers.get('retry-after')) > 0);
+  // 한도 정보는 본문과 헤더에 함께 실린다.
+  assert.equal(second.headers.get('x-ratelimit-limit'), '1');
+  assert.equal(second.headers.get('x-ratelimit-remaining'), '0');
+  assert.ok(Number(second.headers.get('x-ratelimit-reset')) > 0);
   const body = (await second.json()) as Record<string, unknown>;
   assert.equal(body.error, 'rate_limited');
+  const rateLimit = body.rateLimit as Record<string, unknown>;
+  assert.equal(rateLimit.limit, 1);
+  assert.equal(rateLimit.remaining, 0);
+  assert.ok(Number(rateLimit.resetSeconds) > 0);
   // 두 번째는 Gemini를 부르지 않는다.
   assert.equal(calls, 1);
+});
+
+test('CORS는 앱이 남은 횟수 헤더를 읽을 수 있게 노출한다', async () => {
+  globalThis.fetch = async () => geminiResponse(geminiReceipt());
+  const response = await worker.fetch(scanRequest(), makeEnv());
+
+  const exposed = (
+    response.headers.get('access-control-expose-headers') ?? ''
+  ).toLowerCase();
+  for (const header of [
+    'x-ratelimit-limit',
+    'x-ratelimit-remaining',
+    'x-ratelimit-reset',
+  ]) {
+    assert.ok(exposed.includes(header), `expose ${header}`);
+  }
 });
 
 test('KV가 없으면 워커 메모리에만 세도 동작한다', async () => {

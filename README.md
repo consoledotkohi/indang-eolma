@@ -5,7 +5,7 @@
 ![Flutter](https://img.shields.io/badge/Flutter-3.50-02569B?logo=flutter&logoColor=white)
 ![Dart](https://img.shields.io/badge/Dart-%5E3.14.3-0175C2?logo=dart&logoColor=white)
 ![Cloudflare Workers](https://img.shields.io/badge/Cloudflare%20Workers-TypeScript-F38020?logo=cloudflare&logoColor=white)
-![Gemini](https://img.shields.io/badge/Gemini-2.5%20Flash-8E75B2?logo=googlegemini&logoColor=white)
+![Gemini](https://img.shields.io/badge/Gemini-2.5%20Flash--Lite-8E75B2?logo=googlegemini&logoColor=white)
 ![Platforms](https://img.shields.io/badge/iOS%2015%2B%20%C2%B7%20Android%208.0%2B%20%C2%B7%20Web-lightgrey)
 
 모임에서 한 사람(총무)이 몰아서 결제한 돈을 차수별 참석 인원, 영수증 품목, 해외 결제 환율까지 반영해 원 단위로 나누고, 정산 결과를 이미지 한 장으로 공유하는 모임 정산 앱입니다.
@@ -74,12 +74,13 @@ Net < 0  →  보낼 돈
 
 ### 5. 영수증 AI 스캔
 
-영수증 사진 → 프록시(Cloudflare Workers) → Gemini 2.5 Flash 순서로 품목·수량·단가·통화·합계를 읽어 옵니다.
+영수증 사진 → 프록시(Cloudflare Workers) → Gemini 2.5 Flash-Lite 순서로 품목·수량·단가·통화·합계를 읽어 옵니다.
 
 - 사진은 **기기에서 EXIF(촬영 위치·기기 정보)를 제거한 뒤** 전송합니다.
 - 프록시는 **무저장**입니다. 사진과 응답은 요청 처리 중 메모리에만 있고 로그·DB·캐시에 남기지 않습니다.
 - Gemini API 키는 앱에 넣지 않고 워커 비밀값(`wrangler secret`)으로만 보관합니다.
 - IP당 하루 10회(기본값) 요청 제한, 본문 5MB 상한, 선택적 앱 토큰(`x-app-token`)을 지원합니다.
+- 앱은 오늘 남은 스캔 횟수를 지출 추가 시트와 영수증 확인 화면에 `오늘 9/10회 남음` 꼴로 보여 주고, 다 쓰면 다음 날 초기화될 때까지 스캔을 막습니다.
 - 인식 결과는 바로 저장하지 않고 **영수증 확인(1단계) → 저장 전 확정 시트(2단계)** 두 단계를 거칩니다.
 
 ### 6. 정산 영수증 이미지
@@ -102,7 +103,7 @@ Net < 0  →  보낼 돈
 | 로컬 저장 | 모바일은 앱 Documents 폴더의 JSON 파일(`parties.json` · `drafts.json` · `settings.json`), 웹은 `localStorage`. 임시 파일에 쓴 뒤 rename해서 앱이 중간에 종료돼도 파일이 잘리지 않음 |
 | 플랫폼 분기 | `dart:io`를 쓰는 파일은 `*_io.dart` / `*_web.dart` 두 벌로 두고 조건부 import로 선택. 저장 규칙은 `*_base.dart` 한 곳에 공유 |
 | 정산 · 환율 | 순수 Dart 함수(엔진) + 내장 고시 환율표. 네트워크 없이 동작 |
-| 영수증 AI | Google Gemini 2.5 Flash (Vision) |
+| 영수증 AI | Google Gemini 2.5 Flash-Lite (Vision) |
 | 프록시 | Cloudflare Workers + TypeScript, Wrangler 3, Node 22.6+ (테스트) |
 | 이미지 | `RepaintBoundary` 캡처 → PNG (모바일 파일 저장 / 웹 Blob 다운로드) |
 | 디자인 | Pretendard 5종 번들, 라이트 테마 토큰 기반 디자인 시스템, 숫자는 전부 `tabular-nums` |
@@ -143,8 +144,7 @@ indang-eolma/
 │   ├── test/                  # node --test (외부 네트워크 없음)
 │   └── wrangler.toml
 └── docs/
-    ├── indang-eolma-wireframe-spec.pdf   # 기획서 (와이어프레임 · 정산 로직)
-    └── DESIGN_SYSTEM.md                  # 컬러 · 타이포 · 컴포넌트 토큰
+    └── indang-eolma-wireframe-spec.pdf   # 기획서 (와이어프레임 · 정산 로직)
 ```
 
 프록시의 API와 배포 방법은 [`proxy/README.md`](proxy/README.md)에 따로 정리되어 있습니다.
@@ -195,8 +195,8 @@ flutter run --dart-define=RECEIPT_PROXY_URL=https://<worker>.workers.dev
 
 | 대상 | 명령 | 내용 |
 |---|---|---|
-| 앱 | `cd app && flutter analyze && flutter test` | 정산 엔진(환율 3모드 · 절사 · 최소 송금 · 잔여 원 배분) 단위 테스트와 화면 위젯 테스트 16개 파일 |
-| 프록시 | `cd proxy && npm run check` | 응답 정규화 · 프롬프트 · 한도 · 라우팅 테스트 41개 (외부 네트워크 없이 실행) |
+| 앱 | `cd app && flutter analyze && flutter test` | 정산 엔진(환율 3모드 · 절사 · 최소 송금 · 잔여 원 배분) 단위 테스트와 화면 위젯 테스트 18개 파일 (201개) |
+| 프록시 | `cd proxy && npm run check` | 응답 정규화 · 프롬프트 · 한도 · 라우팅 테스트 43개 (외부 네트워크 없이 실행) |
 
 ## 데이터 처리
 
@@ -207,7 +207,6 @@ flutter run --dart-define=RECEIPT_PROXY_URL=https://<worker>.workers.dev
 ## 문서
 
 - 기획서 — [`docs/indang-eolma-wireframe-spec.pdf`](docs/indang-eolma-wireframe-spec.pdf)
-- 디자인 시스템 — [`docs/DESIGN_SYSTEM.md`](docs/DESIGN_SYSTEM.md)
 - 프록시 API — [`proxy/README.md`](proxy/README.md)
 
 ## 라이선스
