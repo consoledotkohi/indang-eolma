@@ -18,8 +18,12 @@ const String _hyunwoo = 'sample-hyunwoo';
 const String _jimin = 'sample-jimin';
 
 /// 모임 상세를 거치지 않고 홈 퀵바로 검수 화면을 연다.
+///
+/// `영수증 스캔` → 사진 소스 시트 → `샘플 영수증으로 체험하기` 순서다(서버 없이 화면만 본다).
 Future<void> _openScanFromHome(WidgetTester tester) async {
   await tester.tap(find.text('영수증 스캔'));
+  await tester.pumpAndSettle();
+  await tester.tap(find.byKey(const Key('receipt-source-sample')));
   await tester.pumpAndSettle();
 }
 
@@ -69,7 +73,10 @@ void main() {
       expect(textOf(tester, const Key('scan-review-step')), '1 / 2');
       expect(find.text('훠궈 영수증 · 3품목'), findsOneWidget);
       expect(find.text('100 CNY · 방금 스캔 · 3명'), findsOneWidget);
-      expect(find.text('EXIF 제거 · 암호화 전송 완료'), findsOneWidget);
+      // 샘플로 연 화면은 서버로 나간 사진이 없다 — 전송 배지를 흐리지 않는다.
+      expect(find.byKey(const Key('scan-review-sample-badge')), findsOneWidget);
+      expect(find.text('샘플 영수증 · 서버 전송 없음'), findsOneWidget);
+      expect(find.text('EXIF 제거 · 암호화 전송 완료'), findsNothing);
 
       // 필수 안내 문구는 한 글자도 줄이지 않는다(두 줄로 나눠 그린다).
       expect(scanReviewNoticeLines.join(' '), scanReviewNotice);
@@ -112,9 +119,11 @@ void main() {
       }
       await tester.pumpAndSettle();
 
-      await _openScanFromHome(tester);
+      await tester.tap(find.text('영수증 스캔'));
+      await tester.pumpAndSettle();
 
       expect(find.text('진행 중인 모임이 없어요 · 새 모임을 먼저 만들어 주세요'), findsOneWidget);
+      expect(find.text('영수증 사진'), findsNothing);
       expect(find.text('영수증 확인'), findsNothing);
     });
 
@@ -137,13 +146,19 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      await _openScanFromHome(tester);
+      await tester.tap(find.text('영수증 스캔'));
+      await tester.pumpAndSettle();
 
       expect(find.text('어느 모임에 넣을까요?'), findsOneWidget);
       expect(find.byKey(Key('scan-pick-${created.id}')), findsOneWidget);
       expect(find.byKey(const Key('scan-pick-$_chingdao')), findsOneWidget);
 
       await tester.tap(find.byKey(Key('scan-pick-${created.id}')));
+      await tester.pumpAndSettle();
+
+      // 모임을 고른 뒤에 사진 소스 시트가 뜬다.
+      expect(find.text('영수증 사진'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('receipt-source-sample')));
       await tester.pumpAndSettle();
 
       expect(find.text('영수증 확인'), findsOneWidget);
@@ -519,6 +534,11 @@ void main() {
       expect(find.text('영수증 사진으로 품목까지'), findsOneWidget);
 
       await tester.tap(find.byKey(const Key('add-expense-scan')));
+      await tester.pumpAndSettle();
+
+      // 사진을 고르기 전에 어디서 가져올지 고른다 — 여기서는 샘플로 화면만 본다.
+      expect(find.text('영수증 사진'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('receipt-source-sample')));
       await tester.pumpAndSettle();
 
       expect(find.text('영수증 확인'), findsOneWidget);

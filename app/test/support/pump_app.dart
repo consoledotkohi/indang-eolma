@@ -1,4 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:indang_eolma/core/scan/receipt_image_picker.dart';
+import 'package:indang_eolma/core/scan/receipt_proxy_client.dart';
 import 'package:indang_eolma/core/state/party_controller.dart';
 import 'package:indang_eolma/core/storage/app_prefs.dart';
 import 'package:indang_eolma/core/storage/party_repository.dart';
@@ -12,10 +14,14 @@ import 'package:material_ui/material_ui.dart';
 ///
 /// [prefs]를 주지 않으면 최초 실행 가이드를 이미 본 상태(`onboardingCompleted: true`)로
 /// 띄워, 온보딩을 확인하는 테스트가 아닌 한 홈 화면에서 시작한다.
+///
+/// [imagePicker]·[receiptClient]를 주면 사진 선택과 프록시 전송을 플랫폼 없이 확인한다.
 Future<PartyController> pumpApp(
   WidgetTester tester, {
   bool seedSamples = true,
   AppPrefs? prefs,
+  ReceiptImagePicker? imagePicker,
+  ReceiptProxyClient? receiptClient,
 }) async {
   final PartyController controller = PartyController(
     PartyRepository.memory(seedSamples: seedSamples),
@@ -25,6 +31,8 @@ Future<PartyController> pumpApp(
     IndangEolmaApp(
       controller: controller,
       prefs: prefs ?? MemoryAppPrefs(onboardingCompleted: true),
+      imagePicker: imagePicker,
+      receiptClient: receiptClient,
     ),
   );
   await tester.pumpAndSettle();

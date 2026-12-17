@@ -110,8 +110,11 @@ void main() {
       usePhoneSurface(tester);
       await pumpApp(tester);
 
-      // 진행 중 모임이 하나뿐이라 고르지 않고 바로 검수 화면이 열린다.
+      // 진행 중 모임이 하나뿐이라 고르지 않고, 사진 소스 → 샘플로 검수 화면이 열린다.
       await tester.tap(find.text('영수증 스캔'));
+      await tester.pumpAndSettle();
+      expect(find.text('영수증 사진'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('receipt-source-sample')));
       await tester.pumpAndSettle();
       expect(find.text('영수증 확인'), findsOneWidget);
       expect(find.text('훠궈 영수증 · 3품목'), findsOneWidget);

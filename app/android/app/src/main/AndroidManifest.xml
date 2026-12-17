@@ -1,4 +1,10 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- 영수증 사진(image_picker): 추가 권한이 필요 없다.
+         - 카메라: 시스템 카메라 앱에 촬영을 부탁하는 인텐트라 CAMERA 권한을 선언하지 않는다
+           (선언하면 오히려 런타임 권한을 받아야 한다).
+         - 앨범: Android 13+ Photo Picker / 구버전 ACTION_GET_CONTENT로 고른다.
+         - 촬영한 사진을 넘길 FileProvider는 플러그인 매니페스트가 합쳐 준다.
+         minSdk 26 >= image_picker 최소(21). -->
     <application
         android:label="인당얼마"
         android:name="${applicationName}"

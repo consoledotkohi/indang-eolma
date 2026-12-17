@@ -16,6 +16,9 @@ dependencies:
   path_provider: ^2.1.6
   # 웹 타겟의 localStorage·fetch·Blob(브라우저 API)을 dart:io 없이 부르기 위한 패키지.
   web: ^1.1.2
+  # 영수증 사진을 카메라 촬영·앨범 선택으로 받기 위한 플러그인.
+  # iOS는 Info.plist의 NSCameraUsageDescription·NSPhotoLibraryUsageDescription이 있어야 열린다.
+  image_picker: ^1.2.4
 
 dev_dependencies:
   flutter_test:

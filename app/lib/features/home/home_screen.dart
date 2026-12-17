@@ -11,6 +11,7 @@ import '../../core/widgets/app_card.dart';
 import '../ledger/ledger_screen.dart';
 import '../memo_import/memo_import_screen.dart';
 import '../onboarding/onboarding_screen.dart';
+import '../scan_review/receipt_scan_flow.dart';
 import '../scan_review/scan_review_screen.dart';
 import 'new_party_sheet.dart';
 import 'party_summary_card.dart';
@@ -222,10 +223,15 @@ class HomeScreen extends StatelessWidget {
   /// 홈에서 영수증 스캔 — 진행 중 모임이 하나면 바로, 여럿이면 고르게 한다.
   ///
   /// 고른 모임에 지출이 저장되면 스낵바로 알린다(저장은 검수 화면이 한다).
+  /// 사진 선택·전송은 [startReceiptScan]이 맡는다.
   Future<void> _scanReceipt(BuildContext context) async {
     final PartyController controller = PartyScope.of(context);
     final List<Party> parties = controller.inProgress;
     final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
+    // 한도를 다 썼으면 모임을 고르기 전에 막는다.
+    if (showScanQuotaBlocked(context)) {
+      return;
+    }
     if (parties.isEmpty) {
       messenger
         ..hideCurrentSnackBar()
@@ -245,7 +251,7 @@ class HomeScreen extends StatelessWidget {
       return;
     }
 
-    final Expense? added = await openScanReview(context, party);
+    final Expense? added = await startReceiptScan(context, party);
     if (added == null) {
       return;
     }

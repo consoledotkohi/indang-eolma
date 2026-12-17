@@ -150,6 +150,40 @@ void main() {
     });
   });
 
+  group('ReceiptProxyClient — 사진 형식', () {
+    FakeTransport transportWith() {
+      return FakeTransport(
+        (FakeTransportCall call) async =>
+            ReceiptProxyResponse(statusCode: 200, body: successBody()),
+      );
+    }
+
+    test('고른 사진의 형식을 그대로 보낸다', () async {
+      final FakeTransport transport = transportWith();
+      final ReceiptProxyClient client = ReceiptProxyClient(
+        baseUrl: 'https://proxy.example.workers.dev',
+        transport: transport,
+      );
+
+      await client.scan(jpegBytes: buildTestJpeg(), mimeType: 'image/png');
+      expect(transport.lastCall!.json['mimeType'], 'image/png');
+    });
+
+    test('프록시가 받지 않는 형식(HEIC 등)은 JPEG로 물러난다', () async {
+      final FakeTransport transport = transportWith();
+      final ReceiptProxyClient client = ReceiptProxyClient(
+        baseUrl: 'https://proxy.example.workers.dev',
+        transport: transport,
+      );
+
+      await client.scan(jpegBytes: buildTestJpeg(), mimeType: 'image/heic');
+      expect(transport.lastCall!.json['mimeType'], 'image/jpeg');
+
+      await client.scan(jpegBytes: buildTestJpeg(), mimeType: 'IMAGE/JPG');
+      expect(transport.lastCall!.json['mimeType'], 'image/jpeg');
+    });
+  });
+
   group('ReceiptProxyClient — 오류 처리', () {
     ReceiptProxyClient clientWith(int status, String body) {
       return ReceiptProxyClient(

@@ -1,8 +1,12 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'core/license/app_licenses.dart';
+import 'core/scan/receipt_image_picker.dart';
+import 'core/scan/receipt_proxy_client.dart';
 import 'core/state/party_controller.dart';
 import 'core/state/party_scope.dart';
+import 'core/state/receipt_image_picker_scope.dart';
+import 'core/state/receipt_proxy_scope.dart';
 import 'core/state/scan_quota_controller.dart';
 import 'core/state/scan_quota_scope.dart';
 import 'core/storage/app_prefs.dart';
@@ -31,6 +35,8 @@ class IndangEolmaApp extends StatefulWidget {
     required this.controller,
     required this.prefs,
     this.scanQuota,
+    this.imagePicker,
+    this.receiptClient,
   });
 
   /// 모임 목록 상태(저장소 포함).
@@ -42,6 +48,12 @@ class IndangEolmaApp extends StatefulWidget {
   /// 오늘 남은 스캔 횟수 상태(테스트 주입용). 없으면 [prefs]로 만든다.
   final ScanQuotaController? scanQuota;
 
+  /// 영수증 사진 선택기(테스트 주입용). 없으면 기기 카메라·앨범을 연다.
+  final ReceiptImagePicker? imagePicker;
+
+  /// 영수증 프록시 클라이언트(테스트 주입용). 없으면 빌드 환경 변수를 읽는다.
+  final ReceiptProxyClient? receiptClient;
+
   @override
   State<IndangEolmaApp> createState() => _IndangEolmaAppState();
 }
@@ -49,6 +61,14 @@ class IndangEolmaApp extends StatefulWidget {
 class _IndangEolmaAppState extends State<IndangEolmaApp> {
   late final ScanQuotaController _scanQuota =
       widget.scanQuota ?? ScanQuotaController(prefs: widget.prefs);
+
+  /// 영수증 사진 선택기 — 주입이 없으면 실제 카메라·앨범을 연다.
+  late final ReceiptImagePicker _imagePicker =
+      widget.imagePicker ?? PlatformReceiptImagePicker();
+
+  /// 영수증 프록시 클라이언트 — 주입이 없으면 빌드 때 넣은 주소를 쓴다.
+  late final ReceiptProxyClient _receiptClient =
+      widget.receiptClient ?? ReceiptProxyClient.fromEnvironment();
 
   @override
   void initState() {
@@ -71,13 +91,19 @@ class _IndangEolmaAppState extends State<IndangEolmaApp> {
       controller: widget.controller,
       child: ScanQuotaScope(
         controller: _scanQuota,
-        child: MaterialApp(
-          title: '인당얼마',
-          debugShowCheckedModeBanner: false,
-          // 기획서 v1.1: 라이트 모드 고정. 기기 다크 모드 설정을 따르지 않는다.
-          theme: AppTheme.light,
-          themeMode: ThemeMode.light,
-          home: OnboardingGate(prefs: widget.prefs),
+        child: ReceiptImagePickerScope(
+          picker: _imagePicker,
+          child: ReceiptProxyScope(
+            client: _receiptClient,
+            child: MaterialApp(
+              title: '인당얼마',
+              debugShowCheckedModeBanner: false,
+              // 기획서 v1.1: 라이트 모드 고정. 기기 다크 모드 설정을 따르지 않는다.
+              theme: AppTheme.light,
+              themeMode: ThemeMode.light,
+              home: OnboardingGate(prefs: widget.prefs),
+            ),
+          ),
         ),
       ),
     );

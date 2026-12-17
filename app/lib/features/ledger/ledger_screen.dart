@@ -14,7 +14,7 @@ import '../../core/utils/formatters.dart';
 import '../../core/widgets/app_card.dart';
 import '../../core/widgets/member_chip.dart';
 import '../memo_import/memo_import_screen.dart';
-import '../scan_review/scan_review_screen.dart';
+import '../scan_review/receipt_scan_flow.dart';
 import '../settlement/settlement_screen.dart';
 import 'add_expense_sheet.dart';
 import 'expense_card.dart';
@@ -221,7 +221,7 @@ class _LedgerScreenState extends State<LedgerScreen> {
         if (!mounted) {
           return;
         }
-        final Expense? scanned = await openScanReview(context, party);
+        final Expense? scanned = await startReceiptScan(context, party);
         if (scanned == null) {
           return;
         }

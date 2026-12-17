@@ -36,6 +36,7 @@ class ReceiptPreviewCard extends StatelessWidget {
     required this.participantCount,
     required this.onEditStoreName,
     this.imageBytes,
+    this.serverSentMimeType,
   });
 
   /// 가게 이름(지출명).
@@ -55,6 +56,9 @@ class ReceiptPreviewCard extends StatelessWidget {
 
   /// 스캔한 사진(EXIF 제거본). 없으면 영수증 그림으로 대신한다.
   final Uint8List? imageBytes;
+
+  /// 실제로 프록시로 보낸 사진의 형식. 샘플 모드(서버 전송 없음)면 null.
+  final String? serverSentMimeType;
 
   @override
   Widget build(BuildContext context) {
@@ -140,7 +144,12 @@ class ReceiptPreviewCard extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: 8),
-                const _SecureBadge(),
+                if (serverSentMimeType == null)
+                  const _SampleBadge()
+                else
+                  _SecureBadge(
+                    exifStripped: serverSentMimeType == 'image/jpeg',
+                  ),
               ],
             ),
           ),
@@ -151,8 +160,14 @@ class ReceiptPreviewCard extends StatelessWidget {
 }
 
 /// `EXIF 제거 · 암호화 전송 완료` 배지 — 사진이 기기 밖으로 나갈 때 무엇을 지웠는지.
+///
+/// 실제로 사진을 보내 파싱했을 때만 띄운다. 보낸 사진이 JPEG가 아니면(브라우저에서
+/// 고른 PNG·WebP) EXIF를 지우는 단계를 거치지 않으므로 그 부분은 말하지 않는다.
 class _SecureBadge extends StatelessWidget {
-  const _SecureBadge();
+  const _SecureBadge({required this.exifStripped});
+
+  /// 보낸 사진이 JPEG라 EXIF·위치 정보를 떼었는지.
+  final bool exifStripped;
 
   @override
   Widget build(BuildContext context) {
@@ -169,10 +184,49 @@ class _SecureBadge extends StatelessWidget {
           const Icon(Icons.lock_outline, size: 10, color: AppColors.greenDeep),
           const SizedBox(width: 4),
           Text(
-            'EXIF 제거 · 암호화 전송 완료',
+            exifStripped ? 'EXIF 제거 · 암호화 전송 완료' : '암호화 전송 완료',
             style: AppTypography.captionSm.copyWith(
               fontSize: 10.5,
               color: AppColors.greenDeep,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// `샘플 영수증 · 서버 전송 없음` 배지 — 프록시 없이 화면만 보는 중임을 밝힌다.
+///
+/// 샘플은 서버로 아무것도 나가지 않으므로 전송 배지를 흐리지 않고, 색과 문구를
+/// 비켜 두어 "내 사진이 이미 전송됐다"고 오해하지 않게 한다.
+class _SampleBadge extends StatelessWidget {
+  const _SampleBadge();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      height: 22,
+      padding: const EdgeInsets.symmetric(horizontal: 8),
+      decoration: BoxDecoration(
+        color: AppColors.chipBg,
+        borderRadius: BorderRadius.circular(7),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          const Icon(
+            Icons.receipt_long_outlined,
+            size: 10,
+            color: AppColors.textTertiary,
+          ),
+          const SizedBox(width: 4),
+          Text(
+            '샘플 영수증 · 서버 전송 없음',
+            key: const Key('scan-review-sample-badge'),
+            style: AppTypography.captionSm.copyWith(
+              fontSize: 10.5,
+              color: AppColors.textTertiary,
             ),
           ),
         ],

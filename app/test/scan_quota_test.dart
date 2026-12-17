@@ -246,6 +246,8 @@ void main() {
       await pumpApp(tester);
       await tester.tap(find.text('영수증 스캔'));
       await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('receipt-source-sample')));
+      await tester.pumpAndSettle();
 
       // 샘플 영수증으로 연 것도 1회로 세므로 9회가 남는다.
       expect(

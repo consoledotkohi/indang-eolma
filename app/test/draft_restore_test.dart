@@ -22,9 +22,11 @@ Future<void> _openMemo(WidgetTester tester) async {
   await tester.pumpAndSettle();
 }
 
-/// 홈 퀵바 `영수증 스캔`으로 검수 화면을 연다.
+/// 홈 퀵바 `영수증 스캔`으로 검수 화면을 연다(사진 소스 시트 → 샘플 영수증).
 Future<void> _openScan(WidgetTester tester) async {
   await tester.tap(find.text('영수증 스캔'));
+  await tester.pumpAndSettle();
+  await tester.tap(find.byKey(const Key('receipt-source-sample')));
   await tester.pumpAndSettle();
 }
 

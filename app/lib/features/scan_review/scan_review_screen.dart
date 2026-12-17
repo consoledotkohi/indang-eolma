@@ -11,6 +11,7 @@ import '../../core/scan/scan_presets.dart';
 import '../../core/scan/scan_quota.dart';
 import '../../core/state/party_controller.dart';
 import '../../core/state/party_scope.dart';
+import '../../core/state/receipt_proxy_scope.dart';
 import '../../core/state/scan_quota_controller.dart';
 import '../../core/state/scan_quota_scope.dart';
 import '../../core/theme/app_colors.dart';
@@ -43,6 +44,7 @@ class ScanReviewScreen extends StatefulWidget {
     required this.partyId,
     this.result,
     this.imageBytes,
+    this.mimeType,
     this.client,
   });
 
@@ -52,8 +54,12 @@ class ScanReviewScreen extends StatefulWidget {
   /// 이미 받아 둔 인식 결과. 없으면 [imageBytes]로 스캔하거나 프리셋을 쓴다.
   final ReceiptScanResult? result;
 
-  /// 스캔할 영수증 JPEG. EXIF는 화면이 프록시로 보내기 전에 지운다.
+  /// 스캔할 영수증 사진. EXIF는 화면이 프록시로 보내기 전에 지운다.
   final Uint8List? imageBytes;
+
+  /// [imageBytes]의 실제 형식(`image/jpeg` · `image/png` · `image/webp`).
+  /// 없으면 JPEG로 본다(카메라·앨범 사진은 플러그인이 JPEG로 다시 저장한다).
+  final String? mimeType;
 
   /// 프록시 클라이언트(테스트 주입용). 없으면 환경 설정을 읽는다.
   final ReceiptProxyClient? client;
@@ -63,6 +69,7 @@ class ScanReviewScreen extends StatefulWidget {
     String partyId, {
     ReceiptScanResult? result,
     Uint8List? imageBytes,
+    String? mimeType,
     ReceiptProxyClient? client,
   }) {
     return MaterialPageRoute<Expense>(
@@ -70,6 +77,7 @@ class ScanReviewScreen extends StatefulWidget {
         partyId: partyId,
         result: result,
         imageBytes: imageBytes,
+        mimeType: mimeType,
         client: client,
       ),
     );
@@ -102,6 +110,12 @@ class _ScanReviewScreenState extends State<ScanReviewScreen> {
 
   /// 스캔 실패 안내(다시 시도할 수 있다).
   String? _scanError;
+
+  /// 이 화면이 실제로 프록시로 보낸 사진의 형식. 보낸 적이 없으면(샘플) null.
+  ///
+  /// 상단 배지가 "전송 완료"를 말해도 되는지 가르는 값이다 — 샘플 영수증은
+  /// 서버로 아무것도 나가지 않으므로 전송 배지를 띄우지 않는다.
+  String? _sentMimeType;
 
   /// 초안 저장소를 잡을 때 쓴다 — `dispose`에서는 `context`를 다시 볼 수 없다.
   PartyController? _controller;
@@ -203,6 +217,12 @@ class _ScanReviewScreenState extends State<ScanReviewScreen> {
 
   /// 인식 결과를 검수 상태로 옮긴다 — 첫 진입과 재스캔이 같은 자리를 쓴다.
   void _applyResult(Party party, ReceiptScanResult result) {
+    // 샘플(프리셋)은 서버로 나간 사진이 없다. 이미 스캔해 온 결과면 그 사진의 형식을 쓴다.
+    if (result.isDemo) {
+      _sentMimeType = null;
+    } else {
+      _sentMimeType ??= widget.mimeType ?? 'image/jpeg';
+    }
     final List<String> rounds = orderedRoundLabels(party.expenses);
     _draft = ScanDraft.fromResult(
       result: result,
@@ -224,6 +244,7 @@ class _ScanReviewScreenState extends State<ScanReviewScreen> {
     try {
       final ReceiptScanResult result = await _client.scan(
         jpegBytes: bytes,
+        mimeType: widget.mimeType ?? 'image/jpeg',
         currencyHint: party.currency,
       );
       if (!mounted) {
@@ -268,9 +289,9 @@ class _ScanReviewScreenState extends State<ScanReviewScreen> {
     super.dispose();
   }
 
-  /// 프록시 클라이언트 — 주입이 없으면 빌드 환경 변수를 읽는다(미설정이면 데모).
+  /// 프록시 클라이언트 — 주입이 없으면 스코프(빌드 환경 변수)에서 읽는다.
   ReceiptProxyClient get _client =>
-      widget.client ?? ReceiptProxyClient.fromEnvironment();
+      widget.client ?? ReceiptProxyScope.of(context);
 
   /// 검수 값을 고칠 때마다 부른다 — 잠기 저장하고 이탈 저장의 대상으로 표시한다.
   void _touch() {
@@ -389,6 +410,7 @@ class _ScanReviewScreenState extends State<ScanReviewScreen> {
                   ],
                   ReceiptPreviewCard(
                     imageBytes: widget.imageBytes,
+                    serverSentMimeType: _sentMimeType,
                     storeName: draft.storeName,
                     itemCount: draft.items.length,
                     totalText: formatMoney(draft.total, draft.currency),
@@ -887,6 +909,7 @@ Future<Expense?> openScanReview(
   BuildContext context,
   Party party, {
   Uint8List? imageBytes,
+  String? mimeType,
   ReceiptScanResult? result,
   ReceiptProxyClient? client,
 }) {
@@ -894,6 +917,7 @@ Future<Expense?> openScanReview(
     ScanReviewScreen.route(
       party.id,
       imageBytes: imageBytes,
+      mimeType: mimeType,
       result: result,
       client: client,
     ),

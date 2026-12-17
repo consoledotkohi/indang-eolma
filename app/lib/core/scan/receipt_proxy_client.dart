@@ -140,10 +140,13 @@ class ReceiptProxyClient {
 
   /// 영수증 사진을 보내 품목을 받는다.
   ///
-  /// [jpegBytes]는 EXIF가 남아 있어도 된다 — 보내기 전에 [stripJpegExif]로 지운다.
+  /// [jpegBytes]는 EXIF가 남아 있어도 된다 — 보내기 전에 [stripJpegExif]로 지운다
+  /// (JPEG가 아니면 그대로 보낸다). [mimeType]은 실제 바이트의 형식이며, 프록시가
+  /// 받지 않는 값이면 `image/jpeg`로 물러난다.
   /// [currencyHint]는 영수증에 통화 표시가 흐릴 때 쓰는 힌트(모임 기본 통화).
   Future<ReceiptScanResult> scan({
     required Uint8List jpegBytes,
+    String mimeType = 'image/jpeg',
     String? currencyHint,
   }) async {
     if (!isConfigured) {
@@ -158,7 +161,7 @@ class ReceiptProxyClient {
 
     final Map<String, Object?> payload = <String, Object?>{
       'image': encoded,
-      'mimeType': 'image/jpeg',
+      'mimeType': _allowedMimeType(mimeType),
       if (currencyHint != null && currencyHint.isNotEmpty)
         'currencyHint': currencyHint,
     };
@@ -251,6 +254,22 @@ class ReceiptProxyClient {
       throw const ReceiptProxyException('영수증에서 품목을 찾지 못했어요. 다시 스캔해 주세요');
     }
     return result;
+  }
+
+  /// 프록시가 받는 형식으로 맞춘다 — 모르는 값은 `image/jpeg`로 둔다.
+  ///
+  /// 워커의 `ALLOWED_MIME`과 같은 목록이다.
+  static String _allowedMimeType(String mimeType) {
+    final String value = mimeType.split(';').first.trim().toLowerCase();
+    const Set<String> allowed = <String>{
+      'image/jpeg',
+      'image/png',
+      'image/webp',
+    };
+    if (value == 'image/jpg') {
+      return 'image/jpeg';
+    }
+    return allowed.contains(value) ? value : 'image/jpeg';
   }
 
   /// 상태 코드별 기본 안내 문구.
