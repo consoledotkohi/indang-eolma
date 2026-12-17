@@ -31,7 +31,7 @@ import {
 export interface Env {
   /** `wrangler secret put GEMINI_API_KEY` 로 넣는다. 코드·설정에 적지 않는다. */
   GEMINI_API_KEY?: string;
-  /** 사용할 모델(기본 `gemini-2.5-flash-lite`). */
+  /** 사용할 모델(기본 `gemini-flash-lite-latest`). */
   GEMINI_MODEL?: string;
   /** 앱과 공유하는 토큰. 넣으면 `x-app-token` 헤더가 맞아야 호출된다. */
   APP_TOKEN?: string;
@@ -46,7 +46,7 @@ export interface Env {
 }
 
 const SERVICE = 'indang-eolma-proxy';
-const DEFAULT_MODEL = 'gemini-2.5-flash-lite';
+const DEFAULT_MODEL = 'gemini-flash-lite-latest';
 const DEFAULT_DAILY_LIMIT = 10;
 const DEFAULT_MAX_BODY_BYTES = 5 * 1024 * 1024;
 

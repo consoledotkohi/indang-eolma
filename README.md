@@ -5,7 +5,7 @@
 ![Flutter](https://img.shields.io/badge/Flutter-3.50-02569B?logo=flutter&logoColor=white)
 ![Dart](https://img.shields.io/badge/Dart-%5E3.14.3-0175C2?logo=dart&logoColor=white)
 ![Cloudflare Workers](https://img.shields.io/badge/Cloudflare%20Workers-TypeScript-F38020?logo=cloudflare&logoColor=white)
-![Gemini](https://img.shields.io/badge/Gemini-2.5%20Flash--Lite-8E75B2?logo=googlegemini&logoColor=white)
+![Gemini](https://img.shields.io/badge/Gemini-Flash--Lite-8E75B2?logo=googlegemini&logoColor=white)
 ![Platforms](https://img.shields.io/badge/iOS%2015%2B%20%C2%B7%20Android%208.0%2B%20%C2%B7%20Web-lightgrey)
 
 모임에서 한 사람(총무)이 몰아서 결제한 돈을 차수별 참석 인원, 영수증 품목, 해외 결제 환율까지 반영해 원 단위로 나누고, 정산 결과를 이미지 한 장으로 공유하는 모임 정산 앱입니다.
@@ -74,7 +74,7 @@ Net < 0  →  보낼 돈
 
 ### 5. 영수증 AI 스캔
 
-영수증 사진 → 프록시(Cloudflare Workers) → Gemini 2.5 Flash-Lite 순서로 품목·수량·단가·통화·합계를 읽어 옵니다.
+영수증 사진 → 프록시(Cloudflare Workers) → Gemini Flash-Lite 순서로 품목·수량·단가·통화·합계를 읽어 옵니다.
 
 - 사진은 **기기에서 EXIF(촬영 위치·기기 정보)를 제거한 뒤** 전송합니다.
 - 프록시는 **무저장**입니다. 사진과 응답은 요청 처리 중 메모리에만 있고 로그·DB·캐시에 남기지 않습니다.
@@ -103,7 +103,7 @@ Net < 0  →  보낼 돈
 | 로컬 저장 | 모바일은 앱 Documents 폴더의 JSON 파일(`parties.json` · `drafts.json` · `settings.json`), 웹은 `localStorage`. 임시 파일에 쓴 뒤 rename해서 앱이 중간에 종료돼도 파일이 잘리지 않음 |
 | 플랫폼 분기 | `dart:io`를 쓰는 파일은 `*_io.dart` / `*_web.dart` 두 벌로 두고 조건부 import로 선택. 저장 규칙은 `*_base.dart` 한 곳에 공유 |
 | 정산 · 환율 | 순수 Dart 함수(엔진) + 내장 고시 환율표. 네트워크 없이 동작 |
-| 영수증 AI | Google Gemini 2.5 Flash-Lite (Vision) |
+| 영수증 AI | Google Gemini Flash-Lite (Vision) |
 | 프록시 | Cloudflare Workers + TypeScript, Wrangler 3, Node 22.6+ (테스트) |
 | 이미지 | `RepaintBoundary` 캡처 → PNG (모바일 파일 저장 / 웹 Blob 다운로드) |
 | 디자인 | Pretendard 5종 번들, 라이트 테마 토큰 기반 디자인 시스템, 숫자는 전부 `tabular-nums` |

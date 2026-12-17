@@ -2,7 +2,7 @@
   "name": "indang-eolma-proxy",
   "version": "0.1.0",
   "private": true,
-  "description": "인당얼마 영수증 파싱 프록시 (Cloudflare Workers + Gemini 2.5 Flash-Lite)",
+  "description": "인당얼마 영수증 파싱 프록시 (Cloudflare Workers + Gemini Flash-Lite)",
   "type": "module",
   "engines": {
     "node": ">=22.6"

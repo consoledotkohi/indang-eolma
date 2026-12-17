@@ -60,7 +60,7 @@ lib/
 
 ## ⑩ 영수증 스캔 1일 10회 (Commit 10)
 
-- **모델은 flash-lite** — 프록시의 `GEMINI_MODEL` 기본값을 `gemini-2.5-flash-lite`로 바꿨다. 영수증에서 글자만 읽어 내면 되므로 더 무거운 모델을 쓸 이유가 없고, 하루 10회 한도라도 지연·비용을 줄이는 쪽이 사용자에게 낫다고 보았다.
+- **모델은 flash-lite** — 프록시의 `GEMINI_MODEL` 기본값을 `gemini-flash-lite-latest`(flash-lite 계열 최신 별칭)로 바꿨다. 영수증에서 글자만 읽어 내면 되므로 더 무거운 모델을 쓸 이유가 없고, 하루 10회 한도라도 지연·비용을 줄이는 쪽이 사용자에게 낫다고 보았다.
 - **한도는 서버에** — 워커가 `/scan` 성공·한도 초과(429) 응답에 `rateLimit: { limit, remaining, resetSeconds }`를 담고, 같은 값을 `x-ratelimit-limit` · `x-ratelimit-remaining` · `x-ratelimit-reset` 헤더로도 내려준다. 웹 빌드가 헤더를 읽을 수 있게 CORS `access-control-expose-headers`에 넣었다. 본문과 헤더에 같은 값을 넣은 이유는, 웹은 `fetch` 응답 본문을 쓰고 네이티브는 본문·헤더 둘 다 볼 수 있어서다.
 - **앱의 배지** — `core/scan/scan_quota.dart`가 한도·남은 횟수·문구를 들고, `ScanQuotaController`(ChangeNotifier)가 `ScanQuotaScope`로 화면에 내려간다. 지출 추가 시트의 영수증 스캔 카드에 `오늘 9/10회 남음` 배지, 검수 화면 미리보기 아래에 `오늘 남은 스캔 9/10회` 한 줄을 두었다. 한도를 다 쓰면 배지가 `오늘 한도 소진 · 내일 초기화`로 바뀌고 스캔 버튼이 잠긴다.
 - **세는 자리** — 프록시 주소가 있는 빌드에서는 응답의 `rateLimit`이 기준이다(서버가 센 값). 데모·오프라인처럼 호출이 없는 경우에는 앱이 로컬에서 한 번씩 세고, 응답이 오면 그 값으로 덮어쓴다. 오늘 쓴 횟수는 `settings.json`의 `scanQuota`에 날짜와 함께 남기므로 자정이 지나면 0회로 돌아간다.

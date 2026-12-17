@@ -7,8 +7,10 @@ workers_dev = true
 # 앱과 공유하는 토큰도 시크릿으로 넣는다(넣으면 `x-app-token` 헤더가 필요해진다):
 #   `wrangler secret put APP_TOKEN`
 [vars]
-# 영수증 인식 모델 — 기본은 flash-lite(빠르고 저렴한 쪽).
-GEMINI_MODEL = "gemini-2.5-flash-lite"
+# 영수증 인식 모델 — flash-lite 계열의 최신 별칭(빠르고 저렴한 쪽).
+# 별칭이라 구글이 구버전을 retire해도 404로 막히지 않는다.
+# (2026-12-17: `gemini-2.5-flash-lite`는 신규 키에서 404 "no longer available to new users")
+GEMINI_MODEL = "gemini-flash-lite-latest"
 # IP당 하루 호출 한도(영수증 스캔). 앱 기획서 v1.1의 1일 10회.
 RATE_LIMIT_PER_DAY = "10"
 # 본문 최대 바이트(사진 base64 포함). 앱은 3MB 이하 JPEG만 보낸다.

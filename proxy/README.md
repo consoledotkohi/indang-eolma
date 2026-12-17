@@ -34,11 +34,12 @@ proxy/
 ### `GET /health`
 
 ```json
-{ "ok": true, "service": "indang-eolma-proxy", "model": "gemini-2.5-flash-lite",
+{ "ok": true, "service": "indang-eolma-proxy", "model": "gemini-flash-lite-latest",
   "geminiKeyConfigured": true, "dailyLimit": 10, "rateLimitStore": "kv" }
 ```
 
-모델은 `GEMINI_MODEL` 환경변수로 바꿉니다(기본 `gemini-2.5-flash-lite`).
+모델은 `GEMINI_MODEL` 환경변수로 바꿉니다(기본 `gemini-flash-lite-latest` — flash-lite 계열 최신 별칭).
+`gemini-2.5-flash-lite`는 신규 API 키에서 404(`no longer available to new users`)가 나므로 쓰지 않습니다.
 
 ### `POST /scan`
 

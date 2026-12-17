@@ -56,7 +56,7 @@ function geminiReceipt(): unknown {
 function makeEnv(overrides: Partial<Env> = {}): Env {
   return {
     GEMINI_API_KEY: 'test-key',
-    GEMINI_MODEL: 'gemini-2.5-flash-lite',
+    GEMINI_MODEL: 'gemini-flash-lite-latest',
     RATE_LIMIT: new FakeKv(),
     ...overrides,
   };
@@ -78,7 +78,7 @@ function scanRequest(
   });
 }
 
-test('모델을 지정하지 않으면 flash-lite로 부른다', async () => {
+test('모델을 지정하지 않으면 flash-lite 기본 별칭으로 부른다', async () => {
   let calledUrl = '';
   globalThis.fetch = async (input) => {
     calledUrl = String(input);
@@ -92,7 +92,7 @@ test('모델을 지정하지 않으면 flash-lite로 부른다', async () => {
   assert.equal(response.status, 200);
   assert.match(
     calledUrl,
-    /models\/gemini-2\.5-flash-lite:generateContent$/,
+    /models\/gemini-flash-lite-latest:generateContent$/,
   );
 });
 
@@ -113,7 +113,7 @@ test('GET /health — 서비스·모델·키 설정 여부를 알려 준다', as
   const body = (await response.json()) as Record<string, unknown>;
   assert.equal(body.ok, true);
   assert.equal(body.service, 'indang-eolma-proxy');
-  assert.equal(body.model, 'gemini-2.5-flash-lite');
+  assert.equal(body.model, 'gemini-flash-lite-latest');
   assert.equal(body.geminiKeyConfigured, true);
   assert.equal(body.dailyLimit, 10);
   assert.equal(body.rateLimitStore, 'kv');
@@ -241,7 +241,7 @@ test('정상 요청은 정규화된 영수증을 돌려준다', async () => {
   assert.equal(response.headers.get('cache-control'), 'no-store');
   assert.match(
     calledUrl,
-    /models\/gemini-2\.5-flash-lite:generateContent$/,
+    /models\/gemini-flash-lite-latest:generateContent$/,
   );
 
   const headers = calledInit?.headers as Record<string, string>;
