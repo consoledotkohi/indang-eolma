@@ -137,11 +137,28 @@ void main() {
       expect(reopened.findById('p1'), isNull);
     });
 
-    test('파일이 없으면 샘플 모임 4건으로 시작하고 파일을 만든다', () async {
+    test('파일이 없으면 기본값은 빈 목록으로 시작하고 파일을 만든다', () async {
       final Directory dir = await _tempDir();
       final File file = File('${dir.path}/parties.json');
 
       final PartyRepository repository = PartyRepository(file: file);
+      await repository.load();
+
+      expect(repository.parties, isEmpty);
+      expect(repository.inProgress, isEmpty);
+      expect(repository.settled, isEmpty);
+      expect(await file.exists(), isTrue);
+      expect(SampleParties.build().length, 4);
+    });
+
+    test('seedSamples를 켜면 파일이 없을 때 샘플 모임 4건으로 시작한다', () async {
+      final Directory dir = await _tempDir();
+      final File file = File('${dir.path}/parties.json');
+
+      final PartyRepository repository = PartyRepository(
+        file: file,
+        seedSamples: true,
+      );
       await repository.load();
 
       expect(repository.parties.length, 4);
@@ -149,10 +166,9 @@ void main() {
       expect(repository.inProgress.length, 1);
       expect(repository.settled.length, 3);
       expect(await file.exists(), isTrue);
-      expect(SampleParties.build().length, 4);
     });
 
-    test('깨진 파일은 .broken으로 남겨 두고 샘플로 복구한다', () async {
+    test('깨진 파일은 .broken으로 남겨 두고 빈 목록으로 복구한다', () async {
       final Directory dir = await _tempDir();
       final File file = File('${dir.path}/parties.json');
       await dir.create(recursive: true);
@@ -161,12 +177,12 @@ void main() {
       final PartyRepository repository = PartyRepository(file: file);
       await repository.load();
 
-      expect(repository.parties.length, 4);
+      expect(repository.parties, isEmpty);
       expect(await File('${file.path}.broken').exists(), isTrue);
 
       final PartyRepository reopened = PartyRepository(file: file);
       await reopened.load();
-      expect(reopened.parties.length, 4);
+      expect(reopened.parties, isEmpty);
     });
 
     test('메모리 저장소는 파일 없이 동작하고 샘플을 넣지 않는다', () async {

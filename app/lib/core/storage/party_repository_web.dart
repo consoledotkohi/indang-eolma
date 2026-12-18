@@ -8,7 +8,8 @@ import 'party_repository_base.dart';
 /// 웹 빌드에서만 컴파일된다(`party_repository.dart`의 조건부 import).
 class PartyRepository extends PartyRepositoryBase {
   /// 브라우저 저장소. [seedSamples]가 true면 저장이 없을 때 샘플로 시작한다.
-  PartyRepository({super.seedSamples = true})
+  /// 기본값은 false라 첫 실행은 빈 목록으로 시작한다(샘플은 설정에서 필요할 때 불러온다).
+  PartyRepository({super.seedSamples = false})
     : document = const LocalStorageDocument('indang_eolma.parties');
 
   /// 저장 없이 메모리에만 두는 저장소(미리보기).

@@ -126,7 +126,7 @@ class _ScanItemSheetState extends State<ScanItemSheet> {
                 controller: _name,
                 autofocus: true,
                 style: AppTypography.titleSm,
-                decoration: const InputDecoration(hintText: '소고기 세트'),
+                decoration: const InputDecoration(hintText: '예: 아메리카노 2잔'),
               ),
               const SizedBox(height: 14),
               const _SheetLabel('수량'),
@@ -183,7 +183,7 @@ class _ScanItemSheetState extends State<ScanItemSheet> {
                 style: AppTypography.titleSm,
                 onChanged: (_) => setState(() {}),
                 decoration: InputDecoration(
-                  hintText: '58',
+                  hintText: '예: 9,000',
                   suffixText: widget.currency == CurrencyCodes.krw
                       ? '원'
                       : widget.currency,
@@ -428,7 +428,7 @@ class _ScanStoreNameDialogState extends State<ScanStoreNameDialog> {
         controller: _name,
         autofocus: true,
         style: AppTypography.body,
-        decoration: const InputDecoration(hintText: '훠궈'),
+        decoration: const InputDecoration(hintText: '예: 투썸플레이스'),
         onSubmitted: (String value) => Navigator.of(context).pop(value),
       ),
       actions: <Widget>[

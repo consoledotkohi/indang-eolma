@@ -170,7 +170,7 @@ class _NewPartySheetState extends State<NewPartySheet> {
                 autofocus: true,
                 textInputAction: TextInputAction.next,
                 style: AppTypography.titleSm,
-                decoration: const InputDecoration(hintText: '칭다오 2박3일 여행'),
+                decoration: const InputDecoration(hintText: '예: 2박 3일 제주 여행'),
                 onChanged: (_) => setState(() => _error = null),
               ),
               const SizedBox(height: 14),
@@ -185,7 +185,7 @@ class _NewPartySheetState extends State<NewPartySheet> {
                 style: AppTypography.titleSm,
                 onChanged: (_) => setState(() {}),
                 decoration: InputDecoration(
-                  hintText: '150000',
+                  hintText: '예: 300,000',
                   suffixText: '원',
                   helperText: total > 0
                       ? '총 공금 $_namedCount명 · ${formatWon(total)}'

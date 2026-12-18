@@ -117,7 +117,7 @@ void main() {
       await tester.tap(find.byKey(const Key('receipt-source-sample')));
       await tester.pumpAndSettle();
       expect(find.text('영수증 확인'), findsOneWidget);
-      expect(find.text('훠궈 영수증 · 3품목'), findsOneWidget);
+      expect(find.text('투썸플레이스 영수증 · 3품목'), findsOneWidget);
 
       await tester.tap(find.byKey(const Key('scan-review-back')));
       await tester.pumpAndSettle();

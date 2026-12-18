@@ -594,7 +594,7 @@ class _InputCard extends StatelessWidget {
             style: AppTypography.body.copyWith(height: 1.6),
             onChanged: onChanged,
             decoration: const InputDecoration(
-              hintText: '뭐뭐 5000\n올영 10384390\n밥밥 393939',
+              hintText: '점심 식사 28000\n카페 12500\n택시 8400',
               hintMaxLines: 3,
             ),
           ),
@@ -632,7 +632,7 @@ class _InputCard extends StatelessWidget {
                   padding: const EdgeInsets.symmetric(horizontal: 10),
                 ),
                 child: Text(
-                  '예시 채우기',
+                  '예시 불러오기',
                   style: AppTypography.label.copyWith(color: AppColors.primary),
                 ),
               ),
@@ -751,7 +751,7 @@ class _EmptyPreview extends StatelessWidget {
           Text('읽은 지출이 없어요', style: AppTypography.titleSm),
           const SizedBox(height: 4),
           Text(
-            '한 줄에 `이름 금액` 순서로 적어 주세요 · 예) 뭐뭐 5000',
+            '한 줄에 `이름 금액` 순서로 적어 주세요 · 예) 점심 식사 28000',
             style: AppTypography.caption.copyWith(
               color: AppColors.textTertiary,
             ),

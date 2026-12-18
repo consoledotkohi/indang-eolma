@@ -222,7 +222,7 @@ class _SampleBadge extends StatelessWidget {
           ),
           const SizedBox(width: 4),
           Text(
-            '샘플 영수증 · 서버 전송 없음',
+            '예시 영수증 · 서버 전송 없음',
             key: const Key('scan-review-sample-badge'),
             style: AppTypography.captionSm.copyWith(
               fontSize: 10.5,

@@ -404,7 +404,7 @@ void main() {
   });
 
   group('ReceiptProxyClient — 설정 없음(데모)', () {
-    test('주소가 없으면 시안용 프리셋을 돌려주고 네트워크를 타지 않는다', () async {
+    test('주소가 없으면 예시 프리셋을 돌려주고 네트워크를 타지 않는다', () async {
       final FakeTransport transport = FakeTransport(
         (FakeTransportCall call) async =>
             ReceiptProxyResponse(statusCode: 200, body: successBody()),
@@ -420,9 +420,9 @@ void main() {
       expect(client.isConfigured, isFalse);
       expect(transport.calls, 0);
       expect(result.isDemo, isTrue);
-      expect(result.storeName, '훠궈');
-      expect(result.itemTotal, 100);
-      expect(result.items[2].quantity, 2);
+      expect(result.storeName, '투썸플레이스');
+      expect(result.itemTotal, 21000);
+      expect(result.items[0].quantity, 2);
     });
 
     test('데모 모드면 주소가 있어도 프리셋을 쓴다', () async {

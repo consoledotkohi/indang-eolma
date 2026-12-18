@@ -25,7 +25,7 @@ abstract class PartyRepositoryBase {
   /// 저장 포맷 버전.
   static const int schemaVersion = 1;
 
-  /// 저장된 것이 없을 때 샘플 모임으로 시작할지.
+  /// 저장된 것이 없을 때 샘플 모임으로 시작할지. 기본값은 false(빈 목록으로 시작).
   final bool seedSamples;
 
   /// 저장 수단이 있는지 — false면 메모리에만 둔다(메모리 모드).
@@ -78,7 +78,7 @@ abstract class PartyRepositoryBase {
     return null;
   }
 
-  /// 저장소에서 읽는다. 저장이 없거나 깨졌으면 샘플로 시작한다.
+  /// 저장소에서 읽는다. 저장이 없거나 깨졌으면 [seedSamples]에 따라 샘플 또는 빈 목록으로 시작한다.
   Future<void> load() async {
     if (_isLoaded) {
       return;
@@ -116,13 +116,13 @@ abstract class PartyRepositoryBase {
     await _persist();
   }
 
-  /// 목록 전체를 교체한다(샘플 복원·백업 가져오기).
+  /// 목록 전체를 교체한다(체험용 샘플 불러오기·백업 가져오기).
   Future<void> replaceAll(List<Party> parties) async {
     _parties = List<Party>.of(parties);
     await _persist();
   }
 
-  /// 시안 확인용 샘플 모임 4건으로 되돌린다.
+  /// 체험용 샘플 모임 4건으로 되돌린다(설정의 '체험용 샘플 데이터 불러오기').
   Future<void> resetToSamples() async {
     _parties = SampleParties.build();
     await _persist();
@@ -144,7 +144,7 @@ abstract class PartyRepositoryBase {
         for (final Map<String, Object?> row in rows) Party.fromJson(row),
       ];
     } on FormatException {
-      // 저장이 깨졌으면 지우지 않고 `.broken`으로 남겨 둔 뒤 샘플로 시작한다.
+      // 저장이 깨졌으면 지우지 않고 `.broken`으로 남겨 둔 뒤 [seedSamples]에 따라 시작한다.
       await preserveBroken();
       return null;
     }

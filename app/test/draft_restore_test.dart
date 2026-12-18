@@ -103,7 +103,7 @@ void main() {
       expect(textOf(tester, const Key('memo-count')), '2');
       expect(_fieldText(tester, const Key('memo-title-1')), '커피');
       expect(_fieldText(tester, const Key('memo-amount-1')), '4,500');
-      expect(_fieldText(tester, const Key('memo-title-2')), '올영');
+      expect(_fieldText(tester, const Key('memo-title-2')), '카페');
       expect(find.byKey(const Key('memo-row-3')), findsNothing);
 
       // 복구한 값 그대로 저장된다.
@@ -117,7 +117,7 @@ void main() {
       expect(coffee.originalAmount, 4500);
       expect(coffee.paidByMemberId, _jimin);
       final Expense second = party.expenses[5];
-      expect(second.title, '올영');
+      expect(second.title, '카페');
       expect(second.participantIds, <String>['sample-minsu', _jimin]);
 
       // 저장을 마치면 그 모임의 메모 초안은 지워진다.
@@ -229,9 +229,9 @@ void main() {
 
       await tester.enterText(
         find.byKey(const Key('scan-item-name-0')),
-        '소고기 모둠',
+        '아메리카노 라지',
       );
-      await tester.enterText(find.byKey(const Key('scan-item-amount-0')), '60');
+      await tester.enterText(find.byKey(const Key('scan-item-amount-0')), '6000');
       await tester.pump();
       await tester.tap(find.byKey(const Key('scan-review-payer')));
       await tester.pumpAndSettle();
@@ -242,16 +242,16 @@ void main() {
       await tester.pumpAndSettle();
 
       final ScanDraft stored = controller.scanDraft(_chingdao)!;
-      expect(stored.storeName, '훠궈');
-      expect(stored.items.first.name, '소고기 모둠');
-      expect(stored.items.first.unitAmount, 60);
+      expect(stored.storeName, '투썸플레이스');
+      expect(stored.items.first.name, '아메리카노 라지');
+      expect(stored.items.first.unitAmount, 3000);
       expect(stored.payerMemberId, _jimin);
 
       await _openScan(tester);
       expect(find.byKey(const Key('scan-draft-banner')), findsOneWidget);
       expect(find.text('작성 중이던 영수증 검수를 불러왔어요'), findsOneWidget);
-      expect(_fieldText(tester, const Key('scan-item-name-0')), '소고기 모둠');
-      expect(textOf(tester, const Key('scan-review-total')), '19,890원');
+      expect(_fieldText(tester, const Key('scan-item-name-0')), '아메리카노 라지');
+      expect(textOf(tester, const Key('scan-review-total')), '18,000원');
       expect(find.text('지민'), findsOneWidget);
 
       // 새로 시작 — 초안을 지우고 새 영수증 상태로 돌아간다.
@@ -260,8 +260,8 @@ void main() {
 
       expect(find.byKey(const Key('scan-draft-banner')), findsNothing);
       expect(controller.scanDraft(_chingdao), isNull);
-      expect(_fieldText(tester, const Key('scan-item-name-0')), '소고기 세트');
-      expect(textOf(tester, const Key('scan-review-total')), '19,500원');
+      expect(_fieldText(tester, const Key('scan-item-name-0')), '아메리카노');
+      expect(textOf(tester, const Key('scan-review-total')), '21,000원');
       expect(find.text('공금'), findsOneWidget);
     });
 
@@ -273,7 +273,7 @@ void main() {
       await _openScan(tester);
       await tester.enterText(
         find.byKey(const Key('scan-item-name-0')),
-        '소고기 모둠',
+        '아메리카노 라지',
       );
       await tester.pump();
       await tester.tap(find.byKey(const Key('scan-review-confirm')));
@@ -283,12 +283,12 @@ void main() {
 
       final Party party = _party(controller);
       expect(party.expenses.length, before + 1);
-      expect(party.expenses.last.items.first.name, '소고기 모둠');
+      expect(party.expenses.last.items.first.name, '아메리카노 라지');
       expect(controller.scanDraft(_chingdao), isNull);
 
       await _openScan(tester);
       expect(find.byKey(const Key('scan-draft-banner')), findsNothing);
-      expect(_fieldText(tester, const Key('scan-item-name-0')), '소고기 세트');
+      expect(_fieldText(tester, const Key('scan-item-name-0')), '아메리카노');
     });
 
     testWidgets('검수 값을 고치고 멈추면 250ms 뒤에 화면을 닫지 않아도 저장된다', (
@@ -306,7 +306,7 @@ void main() {
 
       final ScanDraft stored = controller.scanDraft(_chingdao)!;
       expect(stored.items.last.lineAmount, 30);
-      expect(stored.storeName, '훠궈');
+      expect(stored.storeName, '투썸플레이스');
     });
 
     testWidgets('새 사진으로 들어오면 저장된 초안 대신 인식 결과를 보여 준다', (

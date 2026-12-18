@@ -91,7 +91,7 @@ void main() {
       expect(find.text('영수증 사진'), findsOneWidget);
       expect(find.text('카메라로 찍기'), findsOneWidget);
       expect(find.text('앨범에서 고르기'), findsOneWidget);
-      expect(find.text('샘플 영수증으로 체험하기'), findsOneWidget);
+      expect(find.text('예시 영수증으로 체험하기'), findsOneWidget);
       expect(find.text('영수증 확인'), findsNothing);
     });
 
@@ -199,7 +199,7 @@ void main() {
       expect(find.text('영수증 확인'), findsNothing);
     });
 
-    testWidgets('샘플 영수증은 서버 전송 없이 열리고 배지도 샘플이다', (WidgetTester tester) async {
+    testWidgets('예시 영수증은 서버 전송 없이 열리고 배지도 예시다', (WidgetTester tester) async {
       useTallSurface(tester);
       final FakeTransport transport = jsonTransport(successBody());
       await pumpApp(tester, receiptClient: _configuredClient(transport));
@@ -209,8 +209,8 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(transport.calls, 0);
-      expect(find.text('훠궈 영수증 · 3품목'), findsOneWidget);
-      expect(find.text('샘플 영수증 · 서버 전송 없음'), findsOneWidget);
+      expect(find.text('투썸플레이스 영수증 · 3품목'), findsOneWidget);
+      expect(find.text('예시 영수증 · 서버 전송 없음'), findsOneWidget);
       expect(find.text('EXIF 제거 · 암호화 전송 완료'), findsNothing);
     });
 

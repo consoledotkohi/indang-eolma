@@ -2,6 +2,7 @@ import 'package:flutter_svg/flutter_svg.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/license/app_licenses.dart';
+import '../../core/links/app_links.dart';
 import '../../core/models/models.dart';
 import '../../core/state/party_controller.dart';
 import '../../core/state/party_scope.dart';
@@ -159,7 +160,7 @@ class HomeScreen extends StatelessWidget {
       ..hideCurrentSnackBar()
       ..showSnackBar(
         const SnackBar(
-          content: Text('샘플 모임 4개를 다시 넣었어요'),
+          content: Text('체험용 샘플 데이터를 불러왔어요'),
           behavior: SnackBarBehavior.floating,
         ),
       );
@@ -369,11 +370,11 @@ class HomeScreen extends StatelessWidget {
                           borderRadius: BorderRadius.circular(18),
                         ),
                         title: Text(
-                          '샘플 모임을 다시 넣을까요?',
+                          '체험용 샘플 데이터를 불러올까요?',
                           style: AppTypography.title,
                         ),
                         content: Text(
-                          '지금 목록이 시안 확인용 모임 4개로 바뀝니다. 만든 모임은 사라져요.',
+                          '지금 목록이 예시 모임 4개로 바뀝니다. 지금까지 만든 모임은 사라져요.',
                           style: AppTypography.body.copyWith(
                             color: AppColors.textSecondary,
                           ),
@@ -388,7 +389,7 @@ class HomeScreen extends StatelessWidget {
                             key: const Key('settings-restore-confirm'),
                             onPressed: () =>
                                 Navigator.of(dialogContext).pop(true),
-                            child: const Text('다시 넣기'),
+                            child: const Text('불러오기'),
                           ),
                         ],
                       ),
@@ -404,7 +405,7 @@ class HomeScreen extends StatelessWidget {
                       ..hideCurrentSnackBar()
                       ..showSnackBar(
                         const SnackBar(
-                          content: Text('샘플 모임 4개를 다시 넣었어요'),
+                          content: Text('체험용 샘플 데이터를 불러왔어요'),
                           behavior: SnackBarBehavior.floating,
                         ),
                       );
@@ -418,12 +419,12 @@ class HomeScreen extends StatelessWidget {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: <Widget>[
                               Text(
-                                '샘플 모임 다시 넣기',
+                                '체험용 샘플 데이터 불러오기',
                                 style: AppTypography.bodyStrong,
                               ),
                               const SizedBox(height: 2),
                               Text(
-                                '시안 확인용 모임 4개로 목록을 되돌려요',
+                                '예시 모임 4개를 목록에 불러와요',
                                 style: AppTypography.captionSm.copyWith(
                                   color: AppColors.textTertiary,
                                   fontWeight: FontWeight.w500,
@@ -475,6 +476,63 @@ class HomeScreen extends StatelessWidget {
                               const SizedBox(height: 2),
                               Text(
                                 'Pretendard 폰트 등 라이선스 고지',
+                                style: AppTypography.captionSm.copyWith(
+                                  color: AppColors.textTertiary,
+                                  fontWeight: FontWeight.w500,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const Icon(
+                          Icons.chevron_right,
+                          size: 20,
+                          color: AppColors.textTertiary,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                const Divider(
+                  height: 1,
+                  thickness: 1,
+                  color: AppColors.divider,
+                ),
+                // 개인정보처리방침(앱 밖 기본 브라우저로 공개 페이지를 연다).
+                InkWell(
+                  key: const Key('settings-privacy-policy'),
+                  borderRadius: BorderRadius.circular(12),
+                  onTap: () async {
+                    Navigator.of(sheetContext).pop();
+                    final bool opened = await AppLinks.openPrivacyPolicy();
+                    if (!opened) {
+                      messenger
+                        ..hideCurrentSnackBar()
+                        ..showSnackBar(
+                          const SnackBar(
+                            content: Text(
+                              '개인정보처리방침을 열지 못했어요 · consoledotkohi.github.io/indang-eolma/privacy.html',
+                            ),
+                            behavior: SnackBarBehavior.floating,
+                          ),
+                        );
+                    }
+                  },
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 12),
+                    child: Row(
+                      children: <Widget>[
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: <Widget>[
+                              Text(
+                                '개인정보처리방침',
+                                style: AppTypography.bodyStrong,
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                '인당얼마가 정보를 다루는 방법',
                                 style: AppTypography.captionSm.copyWith(
                                   color: AppColors.textTertiary,
                                   fontWeight: FontWeight.w500,
@@ -740,7 +798,7 @@ class _EmptyParties extends StatelessWidget {
               foregroundColor: AppColors.primary,
             ),
             child: Text(
-              '샘플 모임 다시 넣기',
+              '체험용 샘플 데이터 불러오기',
               style: AppTypography.label.copyWith(color: AppColors.primary),
             ),
           ),

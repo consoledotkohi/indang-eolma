@@ -5,7 +5,7 @@ import 'package:indang_eolma/core/scan/text_memo_parser.dart';
 /// 파서 단위 테스트 — Flutter 위젯 없이 문자열만 본다.
 void main() {
   group('메모 일괄 파서 — 줄 = 지출 1건', () {
-    test('브리프의 3줄 메모를 그대로 읽는다', () {
+    test('예시 메모 3줄을 그대로 읽는다', () {
       final MemoParseResult result = TextMemoParser.parse(
         TextMemoParser.exampleText,
       );
@@ -13,14 +13,14 @@ void main() {
       expect(result.lines.length, 3);
       expect(result.unparsedLines, isEmpty);
       expect(result.lines.map((MemoLine line) => line.title), <String>[
-        '뭐뭐',
-        '올영',
-        '밥밥',
+        '점심 식사',
+        '카페',
+        '택시',
       ]);
       expect(result.lines.map((MemoLine line) => line.amount), <double>[
-        5000,
-        10384390,
-        393939,
+        28000,
+        12500,
+        8400,
       ]);
       for (final MemoLine line in result.lines) {
         expect(line.currency, CurrencyCodes.krw);

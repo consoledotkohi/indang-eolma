@@ -19,7 +19,7 @@ const String _jimin = 'sample-jimin';
 
 /// 모임 상세를 거치지 않고 홈 퀵바로 검수 화면을 연다.
 ///
-/// `영수증 스캔` → 사진 소스 시트 → `샘플 영수증으로 체험하기` 순서다(서버 없이 화면만 본다).
+/// `영수증 스캔` → 사진 소스 시트 → `예시 영수증으로 체험하기` 순서다(서버 없이 화면만 본다).
 Future<void> _openScanFromHome(WidgetTester tester) async {
   await tester.tap(find.text('영수증 스캔'));
   await tester.pumpAndSettle();
@@ -62,7 +62,7 @@ Party _party(PartyController controller) => controller.partyById(_chingdao)!;
 
 void main() {
   group('③-b 영수증 검수 — 화면 구성', () {
-    testWidgets('홈 퀵바 `영수증 스캔`으로 검수 화면이 열리고 시안 값이 뜬다', (
+    testWidgets('홈 퀵바 `영수증 스캔`으로 검수 화면이 열리고 예시 값이 뜬다', (
       WidgetTester tester,
     ) async {
       useTallSurface(tester);
@@ -71,11 +71,11 @@ void main() {
 
       expect(find.text('영수증 확인'), findsOneWidget);
       expect(textOf(tester, const Key('scan-review-step')), '1 / 2');
-      expect(find.text('훠궈 영수증 · 3품목'), findsOneWidget);
-      expect(find.text('100 CNY · 방금 스캔 · 3명'), findsOneWidget);
-      // 샘플로 연 화면은 서버로 나간 사진이 없다 — 전송 배지를 흐리지 않는다.
+      expect(find.text('투썸플레이스 영수증 · 3품목'), findsOneWidget);
+      expect(find.text('21,000원 · 방금 스캔 · 3명'), findsOneWidget);
+      // 예시로 연 화면은 서버로 나간 사진이 없다. 전송 배지를 흐리지 않는다.
       expect(find.byKey(const Key('scan-review-sample-badge')), findsOneWidget);
-      expect(find.text('샘플 영수증 · 서버 전송 없음'), findsOneWidget);
+      expect(find.text('예시 영수증 · 서버 전송 없음'), findsOneWidget);
       expect(find.text('EXIF 제거 · 암호화 전송 완료'), findsNothing);
 
       // 필수 안내 문구는 한 글자도 줄이지 않는다(두 줄로 나눠 그린다).
@@ -87,22 +87,24 @@ void main() {
 
       // 품목 3줄과 참여자 줄(현우만 빠진 음료).
       expect(find.text('인식된 품목 3', findRichText: true), findsOneWidget);
-      expect(find.text('소고기 세트'), findsOneWidget);
-      expect(find.text('채소 세트'), findsOneWidget);
-      expect(find.text('음료 · 공깃밥'), findsOneWidget);
+      expect(find.text('아메리카노'), findsOneWidget);
+      expect(find.text('카페라떼'), findsOneWidget);
+      expect(find.text('치즈 케이크'), findsOneWidget);
       expect(textOf(tester, const Key('scan-item-split-label-0')), '3명 나눔');
       expect(
         textOf(tester, const Key('scan-item-split-label-2')),
         '현우 제외 · 2명 나눔',
       );
 
-      // 합계 · 환율 · 1인 금액.
-      expect(textOf(tester, const Key('scan-review-total')), '19,500원');
+      // 합계 · 환율 · 1인 금액. 예시는 원화 결제라 환율이 없다.
+      expect(textOf(tester, const Key('scan-review-total')), '21,000원');
       expect(
         textOf(tester, const Key('scan-review-rate')),
-        '1 CNY = 195.00원 · 결제일 환율',
+        '원화 결제 · 환율 없음',
       );
-      expect(textOf(tester, const Key('scan-review-per-head')), '1인 6,500원');
+      expect(find.byKey(const Key('scan-review-rate-note')), findsNothing);
+      expect(find.byKey(const Key('scan-review-currency')), findsNothing);
+      expect(textOf(tester, const Key('scan-review-per-head')), '1인 7,000원');
 
       // 결제자 공금 · 차수 5차(샘플 모임은 4차까지 있다) · 참여 3명.
       expect(find.text('공금'), findsOneWidget);
@@ -175,21 +177,26 @@ void main() {
       await pumpApp(tester);
       await _openScanFromHome(tester);
 
-      expect(textOf(tester, const Key('scan-review-total')), '19,500원');
+      expect(textOf(tester, const Key('scan-review-total')), '21,000원');
 
-      // 58 → 60 CNY.
-      await tester.enterText(find.byKey(const Key('scan-item-amount-0')), '60');
+      // 수량 2인 아메리카노 줄 금액을 12,000원으로 고치면 단가는 6,000원이 된다.
+      await tester.enterText(
+        find.byKey(const Key('scan-item-amount-0')),
+        '12000',
+      );
       await tester.pump();
 
-      expect(textOf(tester, const Key('scan-review-total')), '19,890원');
-      expect(textOf(tester, const Key('scan-review-per-head')), '1인 6,630원');
-      expect(textOf(tester, const Key('scan-item-krw-0')), '11,700원');
+      expect(textOf(tester, const Key('scan-review-total')), '24,000원');
+      expect(textOf(tester, const Key('scan-review-per-head')), '1인 8,000원');
 
-      // 수량 2인 품목 줄 금액을 30으로 고치면 단가가 15가 된다.
-      await tester.enterText(find.byKey(const Key('scan-item-amount-2')), '30');
+      // 치즈 케이크 줄 금액을 10,000원으로 고치면 합계가 바로 바뀐다.
+      await tester.enterText(
+        find.byKey(const Key('scan-item-amount-2')),
+        '10000',
+      );
       await tester.pump();
 
-      expect(textOf(tester, const Key('scan-review-total')), '21,840원');
+      expect(textOf(tester, const Key('scan-review-total')), '27,000원');
     });
 
     testWidgets('이름을 인라인으로 고치면 그대로 저장된다', (WidgetTester tester) async {
@@ -221,21 +228,21 @@ void main() {
 
       await tester.enterText(
         find.byKey(const Key('scan-item-edit-unit')),
-        '30',
+        '3000',
       );
       await tester.pump();
-      expect(find.text('줄 합계 30 CNY'), findsOneWidget);
+      expect(find.text('줄 합계 3,000원'), findsOneWidget);
 
       await tester.tap(find.byKey(const Key('scan-item-edit-qty-plus')));
       await tester.pump();
       expect(textOf(tester, const Key('scan-item-edit-qty')), '2');
-      expect(find.text('줄 합계 60 CNY'), findsOneWidget);
+      expect(find.text('줄 합계 6,000원'), findsOneWidget);
 
       await tester.tap(find.byKey(const Key('scan-item-edit-apply')));
       await tester.pumpAndSettle();
 
-      // 58 + 60 + 20 = 138 CNY → 26,910원
-      expect(textOf(tester, const Key('scan-review-total')), '26,910원');
+      // 9,000 + 6,000 + 7,000 = 22,000원
+      expect(textOf(tester, const Key('scan-review-total')), '22,000원');
       expect(textOf(tester, const Key('scan-item-qty-1')), '×2');
     });
 
@@ -252,12 +259,15 @@ void main() {
         find.byKey(const Key('scan-item-edit-name')),
         '탄산수',
       );
-      await tester.enterText(find.byKey(const Key('scan-item-edit-unit')), '8');
+      await tester.enterText(
+        find.byKey(const Key('scan-item-edit-unit')),
+        '3000',
+      );
       await tester.tap(find.byKey(const Key('scan-item-edit-apply')));
       await tester.pumpAndSettle();
 
       expect(find.text('탄산수'), findsOneWidget);
-      expect(textOf(tester, const Key('scan-review-total')), '21,060원');
+      expect(textOf(tester, const Key('scan-review-total')), '24,000원');
 
       await tester.tap(find.byKey(const Key('scan-item-edit-3')));
       await tester.pumpAndSettle();
@@ -265,7 +275,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('탄산수'), findsNothing);
-      expect(textOf(tester, const Key('scan-review-total')), '19,500원');
+      expect(textOf(tester, const Key('scan-review-total')), '21,000원');
     });
 
     testWidgets('품목 참여자를 바꾸면 나눔 문구와 저장된 품목 참여자가 바뀐다', (
@@ -318,7 +328,7 @@ void main() {
       final Expense saved = _party(controller).expenses.last;
       expect(saved.items, isEmpty);
       expect(saved.participantIds.length, 3);
-      expect(saved.originalAmount, 100);
+      expect(saved.originalAmount, 21000);
     });
   });
 
@@ -361,7 +371,16 @@ void main() {
     testWidgets('통화를 원화로 바꾸면 환율·주의 문구가 사라진다', (WidgetTester tester) async {
       useTallSurface(tester);
       await pumpApp(tester);
-      await _openScanFromHome(tester);
+      // 외화(CNY) 영수증을 프록시 응답으로 받아 검수 화면을 연다.
+      await _pushScan(
+        tester,
+        _chingdao,
+        withImage: true,
+        client: ReceiptProxyClient(
+          baseUrl: 'https://proxy.example.workers.dev',
+          transport: jsonTransport(successBody()),
+        ),
+      );
 
       expect(find.byKey(const Key('scan-review-rate-note')), findsOneWidget);
       expect(find.byKey(const Key('scan-review-currency')), findsOneWidget);
@@ -392,8 +411,8 @@ void main() {
 
       // 확인 전에는 저장되지 않는다.
       expect(_party(controller).expenses.length, before);
-      expect(find.text('훠궈'), findsOneWidget);
-      expect(find.text('100 CNY · 19,500원'), findsOneWidget);
+      expect(find.text('투썸플레이스'), findsOneWidget);
+      expect(find.text('21,000원'), findsWidgets);
       expect(find.text('1,300원'), findsNothing);
 
       expect(
@@ -407,14 +426,14 @@ void main() {
       final Party party = _party(controller);
       expect(party.expenses.length, before + 1);
       final Expense saved = party.expenses.last;
-      expect(saved.title, '훠궈');
-      expect(saved.originalAmount, 100);
-      expect(saved.currency, CurrencyCodes.cny);
-      expect(saved.exchangeRate, 195);
+      expect(saved.title, '투썸플레이스');
+      expect(saved.originalAmount, 21000);
+      expect(saved.currency, CurrencyCodes.krw);
+      expect(saved.exchangeRate, isNull);
       expect(saved.roundLabel, '5차');
       expect(saved.isFromPool, isTrue);
       expect(saved.items.length, 3);
-      expect(saved.items[2].quantity, 2);
+      expect(saved.items[0].quantity, 2);
       expect(saved.participantIds, <String>[
         'sample-minsu',
         'sample-jimin',
@@ -423,9 +442,9 @@ void main() {
 
       // 화면이 닫히고 홈에 안내가 뜬다.
       expect(find.text('영수증 확인'), findsNothing);
-      expect(find.text('훠궈 지출을 추가했어요'), findsOneWidget);
-      // 정산 엔진이 새 지출을 반영한다(453,900 + 19,500).
-      expect(find.text('473,400원'), findsOneWidget);
+      expect(find.text('투썸플레이스 지출을 추가했어요'), findsOneWidget);
+      // 정산 엔진이 새 지출을 반영한다(453,900 + 21,000).
+      expect(find.text('474,900원'), findsOneWidget);
     });
 
     testWidgets('2단계 시트에서 취소하면 저장하지 않고 화면에 남는다', (WidgetTester tester) async {
@@ -470,7 +489,7 @@ void main() {
       await tester.tap(find.byKey(const Key('scan-review-store-save')));
       await tester.pumpAndSettle();
 
-      expect(find.text('훠궈 영수증 · 3품목'), findsOneWidget);
+      expect(find.text('투썸플레이스 영수증 · 3품목'), findsOneWidget);
     });
 
     testWidgets('금액이 0이면 저장하지 않고 안내한다', (WidgetTester tester) async {
@@ -536,13 +555,13 @@ void main() {
       await tester.tap(find.byKey(const Key('add-expense-scan')));
       await tester.pumpAndSettle();
 
-      // 사진을 고르기 전에 어디서 가져올지 고른다 — 여기서는 샘플로 화면만 본다.
+      // 사진을 고르기 전에 어디서 가져올지 고른다. 여기서는 예시로 화면만 본다.
       expect(find.text('영수증 사진'), findsOneWidget);
       await tester.tap(find.byKey(const Key('receipt-source-sample')));
       await tester.pumpAndSettle();
 
       expect(find.text('영수증 확인'), findsOneWidget);
-      expect(find.text('훠궈 영수증 · 3품목'), findsOneWidget);
+      expect(find.text('투썸플레이스 영수증 · 3품목'), findsOneWidget);
     });
 
     testWidgets('사진을 보내면 프록시가 읽은 품목으로 검수 화면이 채워진다', (
@@ -577,7 +596,7 @@ void main() {
       expect(find.text('사케'), findsOneWidget);
     });
 
-    testWidgets('프록시가 실패하면 안내하고, 샘플로 보기로 넘어갈 수 있다', (
+    testWidgets('프록시가 실패하면 안내하고, 예시로 보기로 넘어갈 수 있다', (
       WidgetTester tester,
     ) async {
       useTallSurface(tester);
@@ -599,7 +618,7 @@ void main() {
       await tester.tap(find.byKey(const Key('scan-review-use-demo')));
       await tester.pumpAndSettle();
 
-      expect(find.text('훠궈 영수증 · 3품목'), findsOneWidget);
+      expect(find.text('투썸플레이스 영수증 · 3품목'), findsOneWidget);
     });
 
     testWidgets('프록시 설정이 없으면 프리셋으로 바로 검수한다', (WidgetTester tester) async {
@@ -612,7 +631,7 @@ void main() {
         client: ReceiptProxyClient(transport: jsonTransport('')),
       );
 
-      expect(find.text('훠궈 영수증 · 3품목'), findsOneWidget);
+      expect(find.text('투썸플레이스 영수증 · 3품목'), findsOneWidget);
       expect(ScanPresets.demoReceipt().isDemo, isTrue);
     });
   });

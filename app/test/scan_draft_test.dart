@@ -33,47 +33,47 @@ ScanDraft buildDraft({Party? party}) {
 
 void main() {
   group('ScanDraft — 합계·환산', () {
-    test('시안 프리셋으로 100 CNY · 19,500원 · 1인 6,500원이 나온다', () {
+    test('예시 프리셋으로 21,000원 · 1인 7,000원이 나온다', () {
       final ScanDraft draft = buildDraft();
 
-      expect(draft.storeName, '훠궈');
-      expect(draft.currency, CurrencyCodes.cny);
+      expect(draft.storeName, '투썸플레이스');
+      expect(draft.currency, CurrencyCodes.krw);
       expect(draft.items.length, 3);
-      expect(draft.items[2].quantity, 2);
-      expect(draft.items[2].lineAmount, 20);
-      expect(draft.total, 100);
-      expect(draft.rate, 195);
-      expect(draft.krwTotal, 19500);
-      expect(draft.perHeadKrw, 6500);
+      expect(draft.items[0].quantity, 2);
+      expect(draft.items[0].lineAmount, 9000);
+      expect(draft.total, 21000);
+      expect(draft.rate, isNull);
+      expect(draft.krwTotal, 21000);
+      expect(draft.perHeadKrw, 7000);
       expect(draft.validationError, isNull);
     });
 
     test('줄 금액을 고치면 합계와 1인 금액이 즉시 다시 계산된다', () {
       final ScanDraft draft = buildDraft();
 
-      draft.setLineAmount(0, 60);
-      expect(draft.items[0].unitAmount, 60);
-      expect(draft.total, 102);
-      expect(draft.krwTotal, 19890);
-      expect(draft.perHeadKrw, 6630);
-
       // 수량이 2인 품목의 줄 금액을 바꾸면 단가는 절반이 된다.
-      draft.setLineAmount(2, 30);
-      expect(draft.items[2].unitAmount, 15);
-      expect(draft.total, 112);
-      expect(draft.krwTotal, 21840);
+      draft.setLineAmount(0, 12000);
+      expect(draft.items[0].unitAmount, 6000);
+      expect(draft.total, 24000);
+      expect(draft.krwTotal, 24000);
+      expect(draft.perHeadKrw, 8000);
+
+      draft.setLineAmount(2, 10000);
+      expect(draft.items[2].unitAmount, 10000);
+      expect(draft.total, 27000);
+      expect(draft.krwTotal, 27000);
     });
 
     test('수량·단가를 고치면 그 줄과 합계가 함께 바뀐다', () {
       final ScanDraft draft = buildDraft();
 
       draft.setQuantity(0, 3);
-      expect(draft.items[0].lineAmount, 174);
-      expect(draft.total, 216);
+      expect(draft.items[0].lineAmount, 13500);
+      expect(draft.total, 25500);
 
-      draft.setUnitAmount(0, 10);
-      expect(draft.items[0].lineAmount, 30);
-      expect(draft.total, 72);
+      draft.setUnitAmount(0, 1000);
+      expect(draft.items[0].lineAmount, 3000);
+      expect(draft.total, 15000);
 
       // 수량은 1 밑으로 내려가지 않고, 단가는 0 밑으로 내려가지 않는다.
       draft.setQuantity(1, 0);
@@ -82,24 +82,28 @@ void main() {
       expect(draft.items[1].unitAmount, 0);
     });
 
-    test('원화로 바꾸면 환율이 빠지고 합계가 그대로 원이 된다', () {
-      final ScanDraft draft = buildDraft();
-      draft.setCurrency(CurrencyCodes.krw, party: buildParty());
-
-      expect(draft.isKrw, isTrue);
-      expect(draft.rate, isNull);
-      expect(draft.appliedRate, isNull);
-      expect(draft.krwTotal, 100);
-      expect(draft.perHeadKrw, 33);
-    });
-
     test('통화를 바꾸면 기준 환율표에서 그 통화 환율을 다시 잡는다', () {
       final ScanDraft draft = buildDraft();
       draft.setCurrency(CurrencyCodes.usd, party: buildParty());
 
       expect(draft.currency, CurrencyCodes.usd);
+      expect(draft.isKrw, isFalse);
       expect(draft.rate, 1470);
-      expect(draft.krwTotal, 147000);
+      expect(draft.krwTotal, 21000 * 1470);
+    });
+
+    test('원화로 되돌리면 환율이 빠지고 합계가 그대로 원이 된다', () {
+      final ScanDraft draft = buildDraft();
+      draft.setCurrency(CurrencyCodes.cny, party: buildParty());
+      expect(draft.rate, 195);
+
+      draft.setCurrency(CurrencyCodes.krw, party: buildParty());
+
+      expect(draft.isKrw, isTrue);
+      expect(draft.rate, isNull);
+      expect(draft.appliedRate, isNull);
+      expect(draft.krwTotal, 21000);
+      expect(draft.perHeadKrw, 7000);
     });
   });
 
@@ -142,13 +146,13 @@ void main() {
       final ScanDraft draft = buildDraft();
 
       final ScanDraftItem added = draft.addItem(name: '탄산수');
-      draft.setUnitAmount(draft.items.indexOf(added), 8);
+      draft.setUnitAmount(draft.items.indexOf(added), 3000);
       expect(draft.items.length, 4);
-      expect(draft.total, 108);
+      expect(draft.total, 24000);
 
       draft.removeItem(3);
       expect(draft.items.length, 3);
-      expect(draft.total, 100);
+      expect(draft.total, 21000);
       // 없는 위치를 지워도 조용히 넘어간다.
       draft.removeItem(9);
       expect(draft.items.length, 3);
@@ -167,18 +171,21 @@ void main() {
       );
 
       expect(expense.id, 'e-1');
-      expect(expense.title, '훠궈');
-      expect(expense.originalAmount, 100);
-      expect(expense.currency, CurrencyCodes.cny);
-      expect(expense.exchangeRate, 195);
+      expect(expense.title, '투썸플레이스');
+      expect(expense.originalAmount, 21000);
+      expect(expense.currency, CurrencyCodes.krw);
+      expect(expense.exchangeRate, isNull);
       expect(expense.rateMode, RateMode.paymentDate);
       expect(expense.roundLabel, '1차');
       expect(expense.isFromPool, isTrue);
       expect(expense.paidByMemberId, isNull);
       expect(expense.items.length, 3);
-      expect(expense.items[2].name, '음료 · 공깃밥');
-      expect(expense.items[2].originalAmount, 20);
-      expect(expense.items[2].quantity, 2);
+      expect(expense.items[0].name, '아메리카노');
+      expect(expense.items[0].originalAmount, 9000);
+      expect(expense.items[0].quantity, 2);
+      expect(expense.items[2].name, '치즈 케이크');
+      expect(expense.items[2].originalAmount, 7000);
+      expect(expense.items[2].quantity, 1);
       expect(expense.items[2].participantIds, <String>['m1', 'm2']);
       expect(expense.participantIds, <String>['m1', 'm2', 'm3']);
       expect(expense.paidAt, DateTime(2026, 12, 15, 21));
@@ -203,7 +210,7 @@ void main() {
       final Expense expense = draft.toExpense(party: party, id: 'e-3');
       expect(expense.items, isEmpty);
       expect(expense.isItemized, isFalse);
-      expect(expense.originalAmount, 100);
+      expect(expense.originalAmount, 21000);
       expect(expense.participantIds, <String>['m1', 'm2', 'm3']);
     });
 
@@ -221,13 +228,13 @@ void main() {
       final ScanDraft draft = buildDraft()..storeName = '  ';
       expect(draft.validationError, '가게 이름을 적어 주세요');
 
-      draft.storeName = '훠궈';
+      draft.storeName = '투썸플레이스';
       for (final ScanDraftItem item in draft.items.toList()) {
         draft.setUnitAmount(draft.items.indexOf(item), 0);
       }
       expect(draft.validationError, '금액을 적어 주세요');
 
-      draft.setUnitAmount(0, 10);
+      draft.setUnitAmount(0, 1000);
       draft.setItemParticipants(0, <String>{});
       draft.setItemParticipants(1, <String>{});
       draft.setItemParticipants(2, <String>{});
@@ -249,7 +256,9 @@ void main() {
 
     test('환율이 없으면 외화일 때만 막는다', () {
       final Party party = buildParty();
-      final ScanDraft draft = buildDraft(party: party)..rate = null;
+      final ScanDraft draft = buildDraft(party: party)
+        ..setCurrency(CurrencyCodes.cny, party: party)
+        ..rate = null;
       expect(draft.validationError, '환율을 확인해 주세요');
 
       draft.setCurrency(CurrencyCodes.krw, party: party);

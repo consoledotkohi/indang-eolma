@@ -1,4 +1,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- 영수증 스캔 프록시(HTTPS)와 카카오톡 공유에 필요하다.
+         Flutter 템플릿은 debug/profile 매니페스트에만 INTERNET을 넣으므로,
+         릴리스 빌드에서도 동작하도록 여기에 선언한다. -->
+    <uses-permission android:name="android.permission.INTERNET"/>
     <!-- 영수증 사진(image_picker): 추가 권한이 필요 없다.
          - 카메라: 시스템 카메라 앱에 촬영을 부탁하는 인텐트라 CAMERA 권한을 선언하지 않는다
            (선언하면 오히려 런타임 권한을 받아야 한다).

@@ -381,7 +381,7 @@ class _ScanReviewScreenState extends State<ScanReviewScreen> {
             key: const Key('scan-review-use-demo'),
             onPressed: () =>
                 setState(() => _applyResult(party, ScanPresets.demoReceipt())),
-            child: const Text('샘플로 보기'),
+            child: const Text('예시로 보기'),
           ),
         ],
       );

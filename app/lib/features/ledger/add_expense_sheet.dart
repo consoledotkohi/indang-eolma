@@ -227,7 +227,7 @@ class _AddExpenseSheetState extends State<AddExpenseSheet> {
                   controller: _title,
                   autofocus: true,
                   style: AppTypography.titleSm,
-                  decoration: const InputDecoration(hintText: '훠궈 · 용가훠궈'),
+                  decoration: const InputDecoration(hintText: '예: 저녁 식사'),
                   onChanged: (_) => setState(() => _error = null),
                 ),
                 const SizedBox(height: 14),
@@ -301,7 +301,7 @@ class _AddExpenseSheetState extends State<AddExpenseSheet> {
                             style: AppTypography.titleSm,
                             onChanged: (_) => setState(() => _error = null),
                             decoration: InputDecoration(
-                              hintText: _isForeign ? '100' : '19500',
+                              hintText: _isForeign ? '예: 100' : '예: 25,000',
                               suffixText: _isForeign ? _currency : '원',
                             ),
                           ),
@@ -330,7 +330,7 @@ class _AddExpenseSheetState extends State<AddExpenseSheet> {
                               style: AppTypography.titleSm,
                               onChanged: (_) => setState(() => _error = null),
                               decoration: const InputDecoration(
-                                hintText: '195',
+                                hintText: '예: 195',
                                 suffixText: '원',
                               ),
                             ),

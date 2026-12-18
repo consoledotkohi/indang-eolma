@@ -100,7 +100,7 @@ class ReceiptSourceSheet extends StatelessWidget {
                   tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                 ),
                 child: Text(
-                  '샘플 영수증으로 체험하기',
+                  '예시 영수증으로 체험하기',
                   style: AppTypography.captionSm.copyWith(
                     fontSize: 11.5,
                     fontWeight: FontWeight.w600,

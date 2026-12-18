@@ -104,7 +104,7 @@ void main() {
       expect(find.text('3건 지출을 추가했어요'), findsOneWidget);
     });
 
-    testWidgets('예시 채우기로 미리보기를 만들고 줄마다 이름·금액·통화·차수·참여자를 고친다', (
+    testWidgets('예시 불러오기로 미리보기를 만들고 줄마다 이름·금액·통화·차수·참여자를 고친다', (
       WidgetTester tester,
     ) async {
       final PartyController controller = await _openFromHome(tester);
@@ -150,7 +150,7 @@ void main() {
       expect(coffee.exchangeRate, 195);
 
       final Expense second = party.expenses[5];
-      expect(second.title, '올영');
+      expect(second.title, '카페');
       expect(second.roundLabel, '5차');
       expect(second.participantIds, <String>['sample-minsu', 'sample-jimin']);
     });

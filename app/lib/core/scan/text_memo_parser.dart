@@ -94,7 +94,7 @@ class MemoParseResult {
 /// 메모·문자 파서 본체.
 abstract final class TextMemoParser {
   /// `예시 채우기` 버튼이 넣는 문구 — 브리프의 3줄 사례 그대로.
-  static const String exampleText = '뭐뭐 5000\n올영 10384390\n밥밥 393939';
+  static const String exampleText = '점심 식사 28000\n카페 12500\n택시 8400';
 
   /// 금액을 찾지 못했을 때의 안내 문구.
   static const String reasonNoAmount = '금액을 찾지 못했어요';
