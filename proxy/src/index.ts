@@ -217,8 +217,9 @@ export default {
           DEFAULT_DAILY_LIMIT,
         ),
         rateLimitStore: env.RATE_LIMIT ? 'kv' : 'memory',
+        // 요청이 들어온 거점. 워커가 실제로 돈 거점은 응답 헤더 `cf-placement`
+        // (Placement Hints가 켜지면 `remote-ICN` 처럼 보인다)로 확인한다.
         colo: cf?.colo ?? null,
-        placement: request.headers.get('cf-placement') ?? null,
       });
     }
 

@@ -37,10 +37,11 @@ proxy/
 { "ok": true, "service": "indang-eolma-proxy", "model": "gemini-3.5-flash-lite",
   "fallbackModels": ["gemini-3.1-flash-lite", "gemini-3.8-flash"],
   "geminiKeyConfigured": true, "dailyLimit": 10, "rateLimitStore": "kv",
-  "colo": "ICN", "placement": "remote-ICN" }
+  "colo": "ICN" }
 ```
 
-`colo`는 요청이 들어온 Cloudflare 거점, `placement`는 워커가 실제로 돈 위치(`cf-placement` 헤더)입니다.
+`colo`는 요청이 들어온 Cloudflare 거점입니다. 워커가 실제로 돈 거점은 응답 헤더 `cf-placement`로
+확인합니다(Placement Hint가 적용되면 `remote-ICN`처럼 보입니다).
 
 모델은 `GEMINI_MODEL` 환경변수로 바꿉니다(기본 `gemini-3.5-flash-lite`: 뉴질랜드·일본 영수증을
 100% 인식하며 실측 약 2초). Gemini가 `429`(한도 초과)나 `5xx`(과부하)로 실패하면 바로 `502`로
