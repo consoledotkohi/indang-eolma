@@ -365,6 +365,114 @@ test('400처럼 다시 시도해도 소용없는 응답은 폴백하지 않는�
   assert.equal(calls, 1);
   const body = (await response.json()) as Record<string, unknown>;
   assert.equal(body.error, 'gemini_failed');
+  assert.equal(response.headers.get('x-gemini-status'), '400');
+  assert.equal(response.headers.get('x-gemini-error'), 'gemini_invalid_request');
+});
+
+test('지역 미지원 400(FAILED_PRECONDITION)은 gemini_region_blocked로 분류해 추적한다', async () => {
+  let calls = 0;
+  globalThis.fetch = async () => {
+    calls += 1;
+    return geminiResponse(
+      {
+        error: {
+          code: 400,
+          message: 'User location is not supported for the API use.',
+          status: 'FAILED_PRECONDITION',
+        },
+      },
+      400,
+    );
+  };
+
+  const response = await worker.fetch(scanRequest(), makeEnv());
+  assert.equal(response.status, 502);
+  // 다른 모델도 같은 거점에서 불리므로 다시 시도하지 않는다.
+  assert.equal(calls, 1);
+  assert.equal(response.headers.get('x-gemini-status'), '400');
+  assert.equal(response.headers.get('x-gemini-error'), 'gemini_region_blocked');
+  const body = (await response.json()) as Record<string, unknown>;
+  assert.equal(body.error, 'gemini_failed');
+  // 응답 본문(사진·프롬프트와 섞이는 오류 메시지)은 돌려주지 않는다.
+  assert.equal(JSON.stringify(body).includes('User location'), false);
+});
+
+test('Gemini가 모든 폴백 모델에서 429면 사용자에게 429와 혼잡 안내를 준다', async () => {
+  let calls = 0;
+  globalThis.fetch = async () => {
+    calls += 1;
+    return geminiResponse({ error: { code: 429, status: 'RESOURCE_EXHAUSTED' } }, 429);
+  };
+
+  const response = await worker.fetch(scanRequest(), makeEnv());
+  assert.equal(calls, 3);
+  assert.equal(response.status, 429);
+  assert.equal(response.headers.get('x-gemini-status'), '429');
+  assert.equal(response.headers.get('x-gemini-error'), 'gemini_rate_limited');
+  // Gemini 쪽 혼잡은 사용자의 하루 한도와 다른 안내다. rateLimit을 덮어쓰지 않는다.
+  assert.equal(response.headers.get('retry-after'), null);
+  const body = (await response.json()) as Record<string, unknown>;
+  assert.equal(body.error, 'gemini_rate_limited');
+  assert.equal(body.message, '지금 영수증 인식 요청이 많아요. 잠시 뒤 다시 시도해 주세요');
+  assert.equal(body.rateLimit, undefined);
+});
+
+test('429와 5xx가 섞이면 502 gemini_failed로 답한다', async () => {
+  const statuses = [429, 503, 429];
+  let calls = 0;
+  globalThis.fetch = async () => {
+    const status = statuses[calls] ?? 500;
+    calls += 1;
+    return geminiResponse({ error: 'busy' }, status);
+  };
+
+  const response = await worker.fetch(scanRequest(), makeEnv());
+  assert.equal(calls, 3);
+  assert.equal(response.status, 502);
+  const body = (await response.json()) as Record<string, unknown>;
+  assert.equal(body.error, 'gemini_failed');
+  assert.equal(response.headers.get('x-gemini-error'), 'gemini_server_error');
+});
+
+test('image base64에 공백·줄바꿈이 섞여도 걷어 내고 Gemini로 보낸다', async () => {
+  let sentImage = '';
+  globalThis.fetch = async (_input, init) => {
+    const sent = JSON.parse(String(init?.body)) as {
+      contents: { parts: { inline_data?: { data: string } }[] }[];
+    };
+    sentImage =
+      sent.contents[0]?.parts.find((part) => part.inline_data)?.inline_data?.data ?? '';
+    return geminiResponse(geminiReceipt());
+  };
+
+  const response = await worker.fetch(
+    scanRequest({ image: 'AA\nAA\r\n A A', mimeType: 'image/jpeg' }),
+    makeEnv(),
+  );
+  assert.equal(response.status, 200);
+  assert.equal(sentImage, 'AAAAAA');
+});
+
+test('공백만 남는 image는 400 invalid_image', async () => {
+  const response = await worker.fetch(
+    scanRequest({ image: ' \n\t ' }),
+    makeEnv(),
+  );
+  assert.equal(response.status, 400);
+  const body = (await response.json()) as Record<string, unknown>;
+  assert.equal(body.error, 'invalid_image');
+});
+
+test('Gemini에 연결하지 못하면 502 gemini_unreachable과 진단 헤더', async () => {
+  globalThis.fetch = async () => {
+    throw new Error('network down');
+  };
+  const response = await worker.fetch(scanRequest(), makeEnv());
+  assert.equal(response.status, 502);
+  const body = (await response.json()) as Record<string, unknown>;
+  assert.equal(body.error, 'gemini_unreachable');
+  assert.equal(response.headers.get('x-gemini-status'), 'network');
+  assert.equal(response.headers.get('x-gemini-error'), 'gemini_network');
 });
 
 test('modelCandidates는 지정 모델을 먼저 두고 중복을 뺀다', () => {
@@ -459,7 +567,7 @@ test('하루 한도를 넘으면 429와 retry-after', async () => {
   assert.equal(calls, 1);
 });
 
-test('CORS는 앱이 남은 횟수 헤더를 읽을 수 있게 노출한다', async () => {
+test('CORS는 앱이 남은 횟수·진단 헤더를 읽을 수 있게 노출한다', async () => {
   globalThis.fetch = async () => geminiResponse(geminiReceipt());
   const response = await worker.fetch(scanRequest(), makeEnv());
 
@@ -470,6 +578,8 @@ test('CORS는 앱이 남은 횟수 헤더를 읽을 수 있게 노출한다', as
     'x-ratelimit-limit',
     'x-ratelimit-remaining',
     'x-ratelimit-reset',
+    'x-gemini-status',
+    'x-gemini-error',
   ]) {
     assert.ok(exposed.includes(header), `expose ${header}`);
   }

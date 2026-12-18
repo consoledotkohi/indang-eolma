@@ -13,8 +13,10 @@
  * - 공유: `Share.sendMessage` (앱인토스는 카카오톡 공유 SDK를 막고 자체 공유 시트를 쓴다).
  * - 클립보드: `Clipboard.setText` / `Clipboard.getText` (권한 동의 흐름 포함).
  * - 사진: `openCamera`(카메라) / `fetchAlbumPhotos`(앨범)에 `base64: true, maxWidth: 1600`을
- *   요청해 `data:` URI를 base64·MIME으로 풀어 돌려준다. 토스 WebView 밖이거나 지원하지
- *   않으면 `unsupported`를 돌려줘 Dart가 기존 `image_picker`로 물러나게 한다.
+ *   요청해 `data:` URI를 base64·MIME으로 풀어 돌려준다. 이때 공백·줄바꿈은 걷어 내고,
+ *   브라우저가 사진을 읽을 수 있으면 캔버스로 최대 변 1600px·품질 0.88의 표준 JPEG로 다시
+ *   인코딩한다(HEIC·PNG·EXIF 회전을 원천 차단, 로드 실패 시 원본으로 폴백). 토스 WebView
+ *   밖이거나 지원하지 않으면 `unsupported`를 돌려줘 Dart가 기존 `image_picker`로 물러나게 한다.
  *
  * 토스 앱 밖(일반 브라우저 미리보기)에서는 SDK 상수(`window.__appsInTossConstants`)가 없어
  * `isSupported()`조차 던지므로, 모든 호출을 try/catch로 감싸고 "미지원"을 돌려준다.
@@ -432,10 +434,110 @@ function splitDataUri(dataUri: string): { base64: string; mimeType: string } | n
   const match = /^data:([^;,]+)?(;base64)?,(.*)$/s.exec(dataUri);
   if (match) {
     const mimeType = (match[1] || 'image/jpeg').trim().toLowerCase();
-    return { base64: match[3] ?? '', mimeType };
+    return { base64: cleanBase64(match[3] ?? ''), mimeType };
   }
   // 접두어 없이 base64 원문만 오는 경우도 JPEG로 보고 받는다.
-  return { base64: dataUri, mimeType: 'image/jpeg' };
+  return { base64: cleanBase64(dataUri), mimeType: 'image/jpeg' };
+}
+
+/** base64 원문에서 줄바꿈·공백을 걷어 낸다. iOS WebView가 줄을 나눠 보내도 깨지지 않게. */
+function cleanBase64(value: string): string {
+  return value.replace(/\s+/g, '');
+}
+
+/** 고른 사진을 다시 인코딩할 때의 최대 변(px)과 JPEG 품질. */
+const NORMALIZED_IMAGE_MAX_SIDE = 1600;
+const NORMALIZED_IMAGE_JPEG_QUALITY = 0.88;
+
+type PickedImagePayload = { base64: string; mimeType: string };
+
+/** base64 원문을 Blob으로 되돌린다. 깨진 값이면 null. */
+function base64ToBlob(base64: string, mimeType: string): Blob | null {
+  try {
+    const binary = atob(base64);
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i += 1) {
+      bytes[i] = binary.charCodeAt(i);
+    }
+    return new Blob([bytes], { type: mimeType });
+  } catch {
+    return null;
+  }
+}
+
+/** object URL을 `<img>`로 읽어 디코딩이 끝나면 이미지를 돌려준다. */
+function loadImageElement(url: string): Promise<HTMLImageElement> {
+  return new Promise((resolve, reject) => {
+    const image = new Image();
+    image.onload = () => resolve(image);
+    image.onerror = () => reject(new Error('image-load-failed'));
+    image.src = url;
+  });
+}
+
+/**
+ * 고른 사진을 표준 JPEG로 다시 인코딩한다: 최대 변 1600px, 품질 0.88.
+ *
+ * 토스 앱 iOS WebView는 HEIC·PNG·EXIF 회전이 섞인 data URI를 돌려줄 수 있어 그대로
+ * 프록시에 넘기면 형식이 어긋나기 쉽다. 브라우저가 사진을 읽을 수 있으면 캔버스에 그려
+ * 흰 배경의 표준 JPEG로 다시 저장하고, 읽지 못하면(환경 제약) 들어온 원본을 그대로 쓴다.
+ */
+async function normalizePickedImage(
+  parsed: PickedImagePayload,
+): Promise<PickedImagePayload> {
+  if (typeof document === 'undefined' || typeof Image === 'undefined') {
+    return parsed;
+  }
+  const blob = base64ToBlob(parsed.base64, parsed.mimeType);
+  if (!blob) {
+    return parsed;
+  }
+  let objectUrl = '';
+  try {
+    objectUrl = URL.createObjectURL(blob);
+    const image = await loadImageElement(objectUrl);
+    const width = image.naturalWidth || image.width;
+    const height = image.naturalHeight || image.height;
+    if (width <= 0 || height <= 0) {
+      return parsed;
+    }
+    const scale = Math.min(1, NORMALIZED_IMAGE_MAX_SIDE / Math.max(width, height));
+    const targetWidth = Math.max(1, Math.round(width * scale));
+    const targetHeight = Math.max(1, Math.round(height * scale));
+    const canvas = document.createElement('canvas');
+    canvas.width = targetWidth;
+    canvas.height = targetHeight;
+    const context = canvas.getContext('2d');
+    if (!context) {
+      return parsed;
+    }
+    // 투명한 PNG를 JPEG로 바꿀 때 검게 나오지 않게 흰 배경을 먼저 깐다.
+    context.fillStyle = '#FFFFFF';
+    context.fillRect(0, 0, targetWidth, targetHeight);
+    context.imageSmoothingEnabled = true;
+    context.imageSmoothingQuality = 'high';
+    context.drawImage(image, 0, 0, targetWidth, targetHeight);
+    const dataUrl = canvas.toDataURL('image/jpeg', NORMALIZED_IMAGE_JPEG_QUALITY);
+    const normalized = splitDataUri(dataUrl);
+    if (
+      !normalized ||
+      normalized.base64.length === 0 ||
+      normalized.mimeType !== 'image/jpeg'
+    ) {
+      return parsed;
+    }
+    return normalized;
+  } catch {
+    return parsed;
+  } finally {
+    if (objectUrl) {
+      try {
+        URL.revokeObjectURL(objectUrl);
+      } catch {
+        // 정리 실패는 사진 선택 결과에 영향을 주지 않는다.
+      }
+    }
+  }
 }
 
 function errorFields(error: unknown): { code: string; name: string; message: string } {
@@ -491,10 +593,12 @@ async function pickImage(source: ImagePickSource): Promise<ImagePickResult> {
     if (!parsed || parsed.base64.length === 0) {
       return { status: 'cancelled' };
     }
+    // 표준 JPEG로 정규화한 뒤 넘긴다(실패하면 원본 그대로).
+    const normalized = await normalizePickedImage(parsed);
     return {
       status: 'picked',
-      base64: parsed.base64,
-      mimeType: parsed.mimeType,
+      base64: normalized.base64,
+      mimeType: normalized.mimeType,
     };
   } catch (error) {
     if (isCancelFailure(error)) {

@@ -36,8 +36,11 @@ proxy/
 ```json
 { "ok": true, "service": "indang-eolma-proxy", "model": "gemini-3.5-flash-lite",
   "fallbackModels": ["gemini-3.1-flash-lite", "gemini-3.8-flash"],
-  "geminiKeyConfigured": true, "dailyLimit": 10, "rateLimitStore": "kv" }
+  "geminiKeyConfigured": true, "dailyLimit": 10, "rateLimitStore": "kv",
+  "colo": "ICN", "placement": "remote-ICN" }
 ```
+
+`colo`는 요청이 들어온 Cloudflare 거점, `placement`는 워커가 실제로 돈 위치(`cf-placement` 헤더)입니다.
 
 모델은 `GEMINI_MODEL` 환경변수로 바꿉니다(기본 `gemini-3.5-flash-lite`: 뉴질랜드·일본 영수증을
 100% 인식하며 실측 약 2초). Gemini가 `429`(한도 초과)나 `5xx`(과부하)로 실패하면 바로 `502`로
@@ -46,6 +49,15 @@ proxy/
 오고, 이어서 같은 폴백 목록을 시도합니다. `400`처럼 다시 시도해도 소용없는 응답은 바로 실패합니다.
 (`gemini-2.5-flash-lite`는 신규 API 키에서 404 `no longer available to new users`가 나므로 쓰지 않습니다.)
 
+**지역 고정(Placement Hints).** Gemini API는 요청을 보낸 Cloudflare 거점의 출구 IP로 지역을 판단합니다.
+한국 사용자의 요청이 HKG(홍콩) 거점에서 처리되면 Gemini가 `400 FAILED_PRECONDITION`
+(`User location is not supported for the API use.`)로 거절해 영수증 스캔이 502로 실패했습니다(2026-12-18 실측).
+그래서 `wrangler.toml`의 `[placement] region = "gcp:asia-northeast3"`로 워커가 GCP 서울 리전에
+가까운 거점에서 돌게 고정했습니다. 이 키는 wrangler v4 이상이 읽습니다.
+
+Gemini가 폴백 모델 전부에서 `429`를 돌려주면 사용자 하루 한도와 다른 문제이므로
+`429 gemini_rate_limited`(`지금 영수증 인식 요청이 많아요. 잠시 뒤 다시 시도해 주세요`)로 답합니다.
+
 ### `POST /scan`
 
 요청:
@@ -53,6 +65,8 @@ proxy/
 ```json
 { "image": "<base64 JPEG>", "mimeType": "image/jpeg", "currencyHint": "CNY" }
 ```
+
+`image` base64에 줄바꿈·공백이 섞여 있어도 걷어 내고 받습니다(iOS WebView·브리지가 줄을 나눠 보내는 경우).
 
 성공 `200`:
 
@@ -72,9 +86,12 @@ proxy/
 | `x-ratelimit-remaining` | 오늘 남은 횟수 |
 | `x-ratelimit-reset` | 한도 초기화까지 남은 초 |
 | `retry-after` | 한도 초과(429) 때 같은 값 |
+| `x-gemini-status` | Gemini 응답 HTTP 상태(연결 실패면 `network`) |
+| `x-gemini-error` | Gemini 실패 분류: `gemini_region_blocked` · `gemini_invalid_request` · `gemini_auth` · `gemini_rate_limited` · `gemini_server_error` · `gemini_network` · `gemini_unreadable_response` |
 
 웹 빌드는 이 헤더를 읽으려면 CORS 노출 목록에 있어야 하므로,
-`access-control-expose-headers`에 네 이름을 넣어 두었습니다.
+`access-control-expose-headers`에 위 이름을 모두 넣어 두었습니다.
+진단 헤더·로그에는 상태 코드와 분류만 남기고 사진·프롬프트·Gemini 응답 본문은 남기지 않습니다.
 
 - `totalAmount`가 품목 합보다 크면(부가세·봉사료) 차액을 `세금 · 봉사료` 줄로 넣어 합계를 맞춥니다.
 - `totalAmount`가 품목 합보다 작으면 OCR 오류로 보고 품목 합을 씁니다.
@@ -88,7 +105,8 @@ proxy/
 | 401 | `unauthorized` | `APP_TOKEN`을 설정한 경우 토큰 불일치 |
 | 413 | `too_large` | 본문이 `MAX_BODY_BYTES` 초과 |
 | 429 | `rate_limited` | IP당 하루 한도 초과 (`retry-after` 초, `rateLimit` 포함) |
-| 502 | `gemini_failed` / `gemini_unreachable` / `unreadable_receipt` / `no_items` | 인식 실패 |
+| 429 | `gemini_rate_limited` | Gemini 쪽 한도 초과가 폴백 모델 전부에서 났을 때(사용자 하루 한도와 별개, `rateLimit` 없음) |
+| 502 | `gemini_failed` / `gemini_unreachable` / `unreadable_receipt` / `no_items` | 인식 실패 (`x-gemini-status`·`x-gemini-error` 진단 헤더 동반) |
 | 503 | `not_configured` | `GEMINI_API_KEY` 미설정 |
 
 ## 실행
@@ -97,7 +115,7 @@ proxy/
 npm install
 cp .dev.vars.example .dev.vars   # GEMINI_API_KEY (선택: APP_TOKEN) 채우기
 npm run dev                      # http://localhost:8787/health
-npm run test                     # node --test (외부 네트워크 없이 48개)
+npm run test                     # node --test (외부 네트워크 없이 54개)
 npm run typecheck                # tsc --noEmit
 npm run check                    # typecheck + test
 npm run deploy                   # wrangler deploy

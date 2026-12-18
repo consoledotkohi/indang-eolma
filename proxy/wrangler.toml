@@ -27,3 +27,12 @@ ALLOWED_ORIGIN = "*"
 
 [observability]
 enabled = true
+
+# Gemini API는 요청을 보낸 Cloudflare 거점의 출구 IP로 지역을 판단한다. 한국 사용자의 요청이
+# HKG(홍콩) 거점에서 처리되면 Gemini가 `400 FAILED_PRECONDITION (User location is not
+# supported for the API use.)`로 거절해 영수증 스캔이 502로 실패한다. GCP 서울 리전
+# (asia-northeast3)에 가장 가까운 Cloudflare 거점에서 워커를 실행하게 힌트를 둬, 어느
+# 거점으로 들어오든 Gemini가 지원하는 지역에서 호출하게 한다.
+# (Placement Hints. wrangler v4 이상으로 배포해야 이 키를 읽는다.)
+[placement]
+region = "gcp:asia-northeast3"

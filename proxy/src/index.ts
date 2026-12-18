@@ -59,8 +59,11 @@ const DEFAULT_MAX_BODY_BYTES = 5 * 1024 * 1024;
 /** 허용하는 이미지 형식 — 앱은 JPEG만 보낸다(EXIF 제거 후). */
 const ALLOWED_MIME = new Set(['image/jpeg', 'image/png', 'image/webp']);
 
-/** base64 본문인지 — 공백·줄바꿈이 섞여도 받는다. */
-const BASE64 = /^[A-Za-z0-9+/=\s]+$/;
+/** base64 본문인지: 공백·줄바꿈은 걷어 낸 뒤에 본다. */
+const BASE64 = /^[A-Za-z0-9+/=]+$/;
+
+/** Gemini 호출이 실패했을 때만 붙는 진단 헤더. 사진·프롬프트 내용은 담지 않는다. */
+const DIAGNOSTIC_HEADERS = ['x-gemini-status', 'x-gemini-error'] as const;
 
 /** 워커 인스턴스 안에서만 유지되는 한도 저장소(환경변수 한도별). */
 const memoryLimiters = new Map<number, RateLimiter>();
@@ -70,8 +73,11 @@ function corsHeaders(env: Env): Record<string, string> {
     'access-control-allow-origin': env.ALLOWED_ORIGIN ?? '*',
     'access-control-allow-methods': 'GET,POST,OPTIONS',
     'access-control-allow-headers': 'content-type,x-app-token',
-    // 웹 빌드가 남은 횟수 헤더를 읽으려면 노출 목록에 있어야 한다.
-    'access-control-expose-headers': RATE_LIMIT_HEADERS.join(','),
+    // 웹 빌드가 남은 횟수·진단 헤더를 읽으려면 노출 목록에 있어야 한다.
+    'access-control-expose-headers': [
+      ...RATE_LIMIT_HEADERS,
+      ...DIAGNOSTIC_HEADERS,
+    ].join(','),
     'access-control-max-age': '86400',
   };
 }
@@ -197,6 +203,9 @@ export default {
 
     if (pathname === '/health') {
       const candidates = modelCandidates(env.GEMINI_MODEL);
+      // 어느 거점에서 실행됐는지 확인용: Gemini는 일부 Cloudflare 거점(예: HKG)의
+      // 출구를 지역 미지원(400)으로 거절한다(wrangler.toml의 [placement] 참고).
+      const cf = (request as { cf?: { colo?: string } }).cf;
       return json(env, {
         ok: true,
         service: SERVICE,
@@ -208,6 +217,8 @@ export default {
           DEFAULT_DAILY_LIMIT,
         ),
         rateLimitStore: env.RATE_LIMIT ? 'kv' : 'memory',
+        colo: cf?.colo ?? null,
+        placement: request.headers.get('cf-placement') ?? null,
       });
     }
 
@@ -285,7 +296,9 @@ export async function handleScan(
   if (typeof image !== 'string' || image.length === 0) {
     return failure(env, 400, 'missing_image', '영수증 사진이 없어요');
   }
-  if (!BASE64.test(image)) {
+  // iOS WebView·브리지가 base64에 줄바꿈·공백을 섞어 보내도 받아 준다.
+  const imageBase64 = image.replace(/\s+/g, '');
+  if (imageBase64.length === 0 || !BASE64.test(imageBase64)) {
     return failure(env, 400, 'invalid_image', '영수증 사진을 읽을 수 없어요');
   }
   const rawMime = typeof source.mimeType === 'string' ? source.mimeType : '';
@@ -320,14 +333,22 @@ export async function handleScan(
 
   // 6) Gemini Vision 호출 — 이미지는 이 요청 안에서만 쓰고 어디에도 남기지 않는다.
   //    한도 초과(429)·서버 오류(5xx)면 다음 폴백 모델로 차례로 다시 시도한다.
+  //    실패 분류(상태 코드)만 진단 헤더·로그에 남기고 응답 본문은 버린다.
+  const cf = (request as { cf?: { colo?: string } }).cf;
+  const colo = cf?.colo ?? '';
   const candidates = modelCandidates(env.GEMINI_MODEL);
   let geminiResponse: Response | null = null;
   let usedModel = candidates[0] ?? DEFAULT_MODEL;
+  let lastStatus: number | string = 'none';
+  let lastErrorCode = 'gemini_failed';
+  let sawResponse = false;
+  let onlyRateLimited = true;
+
   for (const model of candidates) {
     const geminiCall = buildGeminiRequest({
       model,
       apiKey: env.GEMINI_API_KEY,
-      imageBase64: image,
+      imageBase64,
       mimeType,
       currencyHint,
     });
@@ -336,11 +357,23 @@ export async function handleScan(
     try {
       response = await fetch(geminiCall.url, geminiCall.init);
     } catch {
+      logGeminiFailure({
+        errorCode: 'gemini_network',
+        status: 'network',
+        model,
+        colo,
+      });
       return failure(
         env,
         502,
         'gemini_unreachable',
         '영수증을 읽지 못했어요. 잠시 뒤 다시 시도해 주세요',
+        {
+          headers: {
+            'x-gemini-status': 'network',
+            'x-gemini-error': 'gemini_network',
+          },
+        },
       );
     }
 
@@ -349,23 +382,55 @@ export async function handleScan(
       usedModel = model;
       break;
     }
-    if (!isRetryableStatus(response.status)) {
-      // 응답 본문은 남기지 않는다(요청 내용이 섞일 수 있다). 상태 코드만 돌려준다.
-      return failure(
-        env,
-        502,
-        'gemini_failed',
-        '영수증을 읽지 못했어요. 잠시 뒤 다시 시도해 주세요',
-      );
+
+    const failureInfo = await classifyGeminiFailure(response);
+    sawResponse = true;
+    usedModel = model;
+    if (failureInfo.status === 429) {
+      // 429만 이어지면 마지막 분류를 그대로 쓴다(모두 429일 때 429로 답한다).
+      if (onlyRateLimited) {
+        lastStatus = failureInfo.status;
+        lastErrorCode = failureInfo.errorCode;
+      }
+    } else {
+      // 429가 아닌 실패가 섞이면 그 응답을 최종 분류로 남긴다.
+      onlyRateLimited = false;
+      lastStatus = failureInfo.status;
+      lastErrorCode = failureInfo.errorCode;
+    }
+    if (!isRetryableStatus(failureInfo.status)) {
+      // 다시 시도해도 소용없는 응답(지역 미지원·잘못된 요청·인증)은 바로 분류해 끝낸다.
+      break;
     }
   }
 
   if (geminiResponse === null) {
+    const headers = {
+      'x-gemini-status': String(lastStatus),
+      'x-gemini-error': lastErrorCode,
+    };
+    logGeminiFailure({
+      errorCode: lastErrorCode,
+      status: lastStatus,
+      model: usedModel,
+      colo,
+    });
+    if (sawResponse && onlyRateLimited) {
+      // Gemini 쪽 한도 초과가 폴백 모델 전부에서 났다. 사용자 하루 한도와 다른 안내다.
+      return failure(
+        env,
+        429,
+        'gemini_rate_limited',
+        '지금 영수증 인식 요청이 많아요. 잠시 뒤 다시 시도해 주세요',
+        { headers },
+      );
+    }
     return failure(
       env,
       502,
       'gemini_failed',
       '영수증을 읽지 못했어요. 잠시 뒤 다시 시도해 주세요',
+      { headers },
     );
   }
 
@@ -389,6 +454,12 @@ export async function handleScan(
       502,
       'gemini_failed',
       '영수증을 읽지 못했어요. 잠시 뒤 다시 시도해 주세요',
+      {
+        headers: {
+          'x-gemini-status': '200',
+          'x-gemini-error': 'gemini_unreadable_response',
+        },
+      },
     );
   }
 
@@ -423,5 +494,64 @@ function tooLarge(env: Env): Response {
     413,
     'too_large',
     '영수증 사진이 너무 커요. 다시 찍어 주세요',
+  );
+}
+
+/**
+ * Gemini가 실패라고 돌려준 응답에서 상태 코드만 분류한다.
+ *
+ * 응답 본문은 분류에만 쓰고 그대로 버린다(사진·프롬프트 내용이 섞일 수 있어 로그·응답에 남기지 않는다).
+ * 특히 홍콩(HKG)처럼 Gemini API를 지원하지 않는 지역의 Cloudflare 거점에서 워커가 돌면
+ * `400 FAILED_PRECONDITION "User location is not supported for the API use."`가 온다.
+ */
+async function classifyGeminiFailure(
+  response: Response,
+): Promise<{ status: number; errorCode: string }> {
+  const status = response.status;
+  let errorStatus = '';
+  let errorMessage = '';
+  try {
+    const body = (await response.json()) as {
+      error?: { status?: unknown; message?: unknown };
+    };
+    if (typeof body?.error?.status === 'string') {
+      errorStatus = body.error.status;
+    }
+    if (typeof body?.error?.message === 'string') {
+      errorMessage = body.error.message;
+    }
+  } catch {
+    // JSON이 아닌 오류 페이지면 상태 코드만 쓴다.
+  }
+
+  let errorCode: string;
+  if (status === 429) {
+    errorCode = 'gemini_rate_limited';
+  } else if (status === 401 || status === 403) {
+    errorCode = 'gemini_auth';
+  } else if (
+    errorStatus === 'FAILED_PRECONDITION' ||
+    /location is not supported/i.test(errorMessage)
+  ) {
+    errorCode = 'gemini_region_blocked';
+  } else if (status === 400) {
+    errorCode = 'gemini_invalid_request';
+  } else if (status >= 500) {
+    errorCode = 'gemini_server_error';
+  } else {
+    errorCode = 'gemini_other';
+  }
+  return { status, errorCode };
+}
+
+/** 실패 진단 한 줄을 워커 로그에 남긴다. 사진·프롬프트·응답 내용은 넣지 않는다. */
+function logGeminiFailure(details: {
+  errorCode: string;
+  status: number | string;
+  model: string;
+  colo: string;
+}): void {
+  console.warn(
+    `[scan] gemini_failed errorCode=${details.errorCode} status=${details.status} model=${details.model} colo=${details.colo || 'unknown'}`,
   );
 }

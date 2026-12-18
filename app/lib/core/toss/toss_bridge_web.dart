@@ -197,9 +197,14 @@ class TossBridgeWeb implements TossBridge {
         if (rawBase64 == null || rawBase64.isEmpty) {
           return const TossImagePickResult(status: TossImagePickStatus.failed);
         }
+        // 줄바꿈·공백이 섞여 와도 디코딩이 깨지지 않게 걷어 낸다.
+        final String cleaned = rawBase64.replaceAll(RegExp(r'\s+'), '');
+        if (cleaned.isEmpty) {
+          return const TossImagePickResult(status: TossImagePickStatus.failed);
+        }
         return TossImagePickResult(
           status: TossImagePickStatus.picked,
-          bytes: base64Decode(rawBase64),
+          bytes: base64Decode(cleaned),
           mimeType: result.mimeType?.toDart,
         );
       }

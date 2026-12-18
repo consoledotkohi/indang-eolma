@@ -223,7 +223,7 @@ flutter run --dart-define=RECEIPT_PROXY_URL=https://<worker>.workers.dev
 |---|---|---|
 | 앱 | `cd app && flutter analyze && flutter test` | 정산 엔진(환율 3모드 · 절사 · 최소 송금 · 잔여 원 배분) 단위 테스트와 화면 위젯 테스트 21개 파일 (260개, 토스 배너·공유·클립보드·사진 25개 포함) |
 | 토스 래퍼 | `cd toss && npm run typecheck` | JS 브리지 타입 검사 (`.ait` 빌드는 `npm run build`: 토스 앱에서의 광고 노출은 콘솔 등록 후 확인) |
-| 프록시 | `cd proxy && npm run check` | 응답 정규화 · 프롬프트 · 한도 · 라우팅 · 폴백 재시도 테스트 48개 (외부 네트워크 없이 실행) |
+| 프록시 | `cd proxy && npm run check` | 응답 정규화 · 프롬프트 · 한도 · 라우팅 · 폴백 재시도 · Gemini 실패 분류 테스트 54개 (외부 네트워크 없이 실행) |
 
 ## 데이터 처리
 

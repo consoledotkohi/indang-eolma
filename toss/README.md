@@ -73,7 +73,7 @@ cd ../app && flutter analyze && flutter test
 | 카카오톡 공유 | 카카오 SDK(`ShareClient.shareDefault`) | `Share.sendMessage`(토스 네이티브 공유 시트) + 버튼/배지/fallback 문구를 `공유하기`·`토스 공유`로 바꿈. 카카오 SDK는 초기화하지 않음 | 앱인토스 WebView는 카카오톡 공유 SDK를 지원하지 않음(토스 딥링크·공유 시트만 제공) |
 | 이미지 저장(PNG) | 브라우저 Blob 다운로드(`<a download>`) / 모바일 파일 | `File.saveBase64`로 기기에 저장, SDK를 못 쓰는 미리보기 브라우저만 기존 다운로드로 폴백 | 토스 WebView(iOS)는 `blob:` 다운로드가 막힘(`Error opening URL: blob:…`) |
 | 정산 문구·계좌 복사 / 메모 붙여넣기 | Flutter 기본 클립보드 | `Clipboard.setText`·`getText`(토스 권한 동의 흐름) 먼저, 거부·실패 시 기본 클립보드로 폴백. `clipboard` read/write 권한을 설정에 선언 | 토스 SDK가 권한 동의 모달을 띄움. Web API 허용 범위이지만 SDK 권한 흐름을 우선함 |
-| 영수증 사진 | 카메라·앨범 플러그인 / 웹 `<input type=file>` | 토스 SDK `openCamera`·`fetchAlbumPhotos`에 `base64: true, maxWidth: 1600`으로 요청해 `PickedReceiptImage`로 넘김(`TossReceiptImagePicker`). 토스 WebView 밖(미리보기)이거나 SDK를 못 쓰면 기존 `image_picker`로 폴백 | 토스 앱 안에서는 HEIC·대용량 원본 대신 JPEG로 정리된 사진을 받고 권한 동의 모달도 SDK 흐름을 타게 함. `camera` access·`photos` read 권한을 설정에 선언 |
+| 영수증 사진 | 카메라·앨범 플러그인 / 웹 `<input type=file>` | 토스 SDK `openCamera`·`fetchAlbumPhotos`에 `base64: true, maxWidth: 1600`으로 요청해 `data:` URI를 풀고(공백·줄바꿈 제거) 캔버스로 최대 변 1600px·품질 0.88 JPEG로 다시 인코딩해 `PickedReceiptImage`로 넘김(`TossReceiptImagePicker`). 사진 로드·변환이 안 되면 원본 그대로, SDK를 못 쓰면 기존 `image_picker`로 폴백 | 토스 앱 안에서는 HEIC·대용량 원본 대신 JPEG로 정리된 사진을 받고 권한 동의 모달도 SDK 흐름을 타게 함. `camera` access·`photos` read 권한을 설정에 선언 |
 | 내비게이션 바·안전영역 | 앱 자체 상단 바 | 토스 내비게이션 바는 WebView 바깥에 자동 표시(`withBackButton: false`, `withTitle: true`, `theme: 'light'`). 앱마다 자체 뒤로가기·상단 바가 있어 토스 뒤로가기와 겹치지 않게 함. 하단 안전영역은 `MediaQuery.viewPadding.bottom`(px)을 JS에 넘겨 DOM 배너 컨테이너의 아래 여백과 정확히 맞추고, 안쪽 앱의 bottom SafeArea 여백은 0으로 넘김(이중 여백 방지) | 토스 WebView의 safe area는 Android에서 `env()`와 어긋날 수 있어 Flutter가 읽은 값을 JS가 그대로 쓰게 함 |
 
 ## SDK 3.x 메모
