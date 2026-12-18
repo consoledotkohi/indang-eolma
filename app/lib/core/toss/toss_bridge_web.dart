@@ -24,6 +24,15 @@ extension type _IndangTossBridge(JSObject _) implements JSObject {
   external JSPromise<JSString> shareMessage(JSString message);
   external JSPromise<JSBoolean> copyText(JSString text);
   external JSPromise<JSString?> readText();
+  external JSBoolean supportsImagePick();
+  external JSPromise<_PickImageResult> pickImage(JSString source);
+}
+
+/// `pickImage`가 돌려주는 JS 객체 `{ status, base64?, mimeType? }`.
+extension type _PickImageResult(JSObject _) implements JSObject {
+  external JSString get status;
+  external JSString? get base64;
+  external JSString? get mimeType;
 }
 
 /// `toss_bridge.js`의 전역 함수를 Dart에서 부르는 구현.
@@ -155,5 +164,58 @@ class TossBridgeWeb implements TossBridge {
     } on Object {
       return null;
     }
+  }
+
+  @override
+  bool get supportsImagePick {
+    final _IndangTossBridge? bridge = _bridge;
+    if (bridge == null) {
+      return false;
+    }
+    try {
+      return bridge.supportsImagePick().toDart;
+    } on Object {
+      return false;
+    }
+  }
+
+  @override
+  Future<TossImagePickResult> pickImage(TossImagePickSource source) async {
+    final _IndangTossBridge? bridge = _bridge;
+    if (bridge == null) {
+      return const TossImagePickResult(status: TossImagePickStatus.unsupported);
+    }
+    try {
+      final _PickImageResult result = await bridge
+          .pickImage(
+            source == TossImagePickSource.camera ? 'camera'.toJS : 'album'.toJS,
+          )
+          .toDart;
+      final String status = result.status.toDart;
+      if (status == 'picked') {
+        final String? rawBase64 = result.base64?.toDart;
+        if (rawBase64 == null || rawBase64.isEmpty) {
+          return const TossImagePickResult(status: TossImagePickStatus.failed);
+        }
+        return TossImagePickResult(
+          status: TossImagePickStatus.picked,
+          bytes: base64Decode(rawBase64),
+          mimeType: result.mimeType?.toDart,
+        );
+      }
+      return TossImagePickResult(status: _pickStatusFromJs(status));
+    } on Object {
+      return const TossImagePickResult(status: TossImagePickStatus.failed);
+    }
+  }
+
+  TossImagePickStatus _pickStatusFromJs(String status) {
+    return switch (status) {
+      'cancelled' => TossImagePickStatus.cancelled,
+      'unsupported' => TossImagePickStatus.unsupported,
+      'camera-denied' => TossImagePickStatus.cameraDenied,
+      'photos-denied' => TossImagePickStatus.photosDenied,
+      _ => TossImagePickStatus.failed,
+    };
   }
 }

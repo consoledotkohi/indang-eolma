@@ -96,7 +96,8 @@ class ReceiptProxyClient {
   ReceiptProxyClient({
     String baseUrl = '',
     this.demoMode = false,
-    this.timeout = const Duration(seconds: 20),
+    // 모바일 네트워크 지연과 워커의 폴백 모델 재시도(최대 3모델)를 함께 덮는다.
+    this.timeout = const Duration(seconds: 35),
     this.appToken,
     ReceiptTransport? transport,
   }) : baseUrl = baseUrl.trim(),
@@ -119,7 +120,7 @@ class ReceiptProxyClient {
   /// 데모 모드 — 서버가 있어도 프리셋만 쓴다(시안 캡처·오프라인 확인).
   final bool demoMode;
 
-  /// 요청 하나의 최대 대기 시간.
+  /// 요청 하나의 최대 대기 시간(기본 35초).
   final Duration timeout;
 
   /// 프록시에 함께 보내는 앱 토큰(워커에 `APP_TOKEN`을 넣었을 때). 없으면 생략.

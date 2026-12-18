@@ -11,7 +11,11 @@ class FakeTossBridge implements TossBridge {
     this.copyResult = true,
     this.readResult = '',
     this.imageSaveResult = TossImageSaveResult.saved,
-  });
+    this.supportsImagePick = false,
+    TossImagePickResult? pickResult,
+  }) : pickResult =
+           pickResult ??
+           const TossImagePickResult(status: TossImagePickStatus.cancelled);
 
   /// `window.IndangTossBridge`가 올라와 있는지.
   @override
@@ -31,6 +35,16 @@ class FakeTossBridge implements TossBridge {
 
   /// `saveImage`가 돌려줄 결과.
   TossImageSaveResult imageSaveResult;
+
+  /// 토스 SDK 카메라·앨범을 쓸 수 있는지.
+  @override
+  bool supportsImagePick;
+
+  /// `pickImage`가 돌려줄 결과.
+  TossImagePickResult pickResult;
+
+  /// `pickImage`로 받은 사진 소스 목록.
+  final List<TossImagePickSource> pickCalls = <TossImagePickSource>[];
 
   /// `attachBanner` 호출 횟수 — 일반 빌드에서는 0이어야 한다.
   int attachCount = 0;
@@ -118,4 +132,10 @@ class FakeTossBridge implements TossBridge {
 
   @override
   Future<String?> readText() async => readResult;
+
+  @override
+  Future<TossImagePickResult> pickImage(TossImagePickSource source) async {
+    pickCalls.add(source);
+    return pickResult;
+  }
 }

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { afterEach, test } from 'node:test';
 
-import worker from '../src/index.ts';
+import worker, { modelCandidates } from '../src/index.ts';
 import type { Env } from '../src/index.ts';
 import type { KvLike } from '../src/rate_limit.ts';
 
@@ -52,11 +52,10 @@ function geminiReceipt(): unknown {
   };
 }
 
-/** 기본 환경 — 키·모델·KV·한도 10. */
+/** 기본 환경: 키·KV·한도 10(모델은 지정하지 않아 기본값을 쓴다). */
 function makeEnv(overrides: Partial<Env> = {}): Env {
   return {
     GEMINI_API_KEY: 'test-key',
-    GEMINI_MODEL: 'gemini-flash-lite-latest',
     RATE_LIMIT: new FakeKv(),
     ...overrides,
   };
@@ -78,7 +77,7 @@ function scanRequest(
   });
 }
 
-test('모델을 지정하지 않으면 flash-lite 기본 별칭으로 부른다', async () => {
+test('모델을 지정하지 않으면 gemini-3.5-flash-lite로 부른다', async () => {
   let calledUrl = '';
   globalThis.fetch = async (input) => {
     calledUrl = String(input);
@@ -92,7 +91,7 @@ test('모델을 지정하지 않으면 flash-lite 기본 별칭으로 부른다'
   assert.equal(response.status, 200);
   assert.match(
     calledUrl,
-    /models\/gemini-flash-lite-latest:generateContent$/,
+    /models\/gemini-3\.5-flash-lite:generateContent$/,
   );
 });
 
@@ -113,7 +112,11 @@ test('GET /health — 서비스·모델·키 설정 여부를 알려 준다', as
   const body = (await response.json()) as Record<string, unknown>;
   assert.equal(body.ok, true);
   assert.equal(body.service, 'indang-eolma-proxy');
-  assert.equal(body.model, 'gemini-flash-lite-latest');
+  assert.equal(body.model, 'gemini-3.5-flash-lite');
+  assert.deepEqual(body.fallbackModels, [
+    'gemini-3.1-flash-lite',
+    'gemini-3.8-flash',
+  ]);
   assert.equal(body.geminiKeyConfigured, true);
   assert.equal(body.dailyLimit, 10);
   assert.equal(body.rateLimitStore, 'kv');
@@ -241,7 +244,7 @@ test('정상 요청은 정규화된 영수증을 돌려준다', async () => {
   assert.equal(response.headers.get('cache-control'), 'no-store');
   assert.match(
     calledUrl,
-    /models\/gemini-flash-lite-latest:generateContent$/,
+    /models\/gemini-3\.5-flash-lite:generateContent$/,
   );
 
   const headers = calledInit?.headers as Record<string, string>;
@@ -272,12 +275,115 @@ test('정상 요청은 정규화된 영수증을 돌려준다', async () => {
 });
 
 test('Gemini가 실패하면 502', async () => {
-  globalThis.fetch = async () => geminiResponse({ error: 'boom' }, 500);
+  let calls = 0;
+  globalThis.fetch = async () => {
+    calls += 1;
+    return geminiResponse({ error: 'boom' }, 500);
+  };
   const response = await worker.fetch(scanRequest(), makeEnv());
   assert.equal(response.status, 502);
+  // 폴백 목록을 모두 시도한 뒤 실패로 답한다.
+  assert.equal(calls, 3);
   const body = (await response.json()) as Record<string, unknown>;
   assert.equal(body.error, 'gemini_failed');
   assert.equal(body.message, '영수증을 읽지 못했어요. 잠시 뒤 다시 시도해 주세요');
+});
+
+test('429면 다음 폴백 모델로 다시 시도한다', async () => {
+  const calledUrls: string[] = [];
+  globalThis.fetch = async (input) => {
+    const url = String(input);
+    calledUrls.push(url);
+    if (url.includes('gemini-3.5-flash-lite')) {
+      return geminiResponse({ error: 'quota' }, 429);
+    }
+    return geminiResponse(geminiReceipt());
+  };
+
+  const response = await worker.fetch(scanRequest(), makeEnv());
+  assert.equal(response.status, 200);
+  assert.equal(calledUrls.length, 2);
+  assert.match(calledUrls[0] ?? '', /models\/gemini-3\.5-flash-lite:generateContent$/);
+  assert.match(calledUrls[1] ?? '', /models\/gemini-3\.1-flash-lite:generateContent$/);
+  const body = (await response.json()) as Record<string, unknown>;
+  assert.equal(body.ok, true);
+  assert.equal(body.model, 'gemini-3.1-flash-lite');
+});
+
+test('503·500이어도 폴백을 순서대로 시도해 성공하면 200', async () => {
+  const calledUrls: string[] = [];
+  const statuses = [503, 500, 200];
+  globalThis.fetch = async (input) => {
+    const url = String(input);
+    calledUrls.push(url);
+    const status = statuses[calledUrls.length - 1] ?? 500;
+    return status === 200
+      ? geminiResponse(geminiReceipt())
+      : geminiResponse({ error: 'busy' }, status);
+  };
+
+  const response = await worker.fetch(scanRequest(), makeEnv());
+  assert.equal(response.status, 200);
+  assert.equal(calledUrls.length, 3);
+  assert.match(calledUrls[0] ?? '', /gemini-3\.5-flash-lite/);
+  assert.match(calledUrls[1] ?? '', /gemini-3\.1-flash-lite/);
+  assert.match(calledUrls[2] ?? '', /gemini-3\.8-flash/);
+  const body = (await response.json()) as Record<string, unknown>;
+  assert.equal(body.model, 'gemini-3.8-flash');
+});
+
+test('env.GEMINI_MODEL을 지정하면 그것을 먼저 부르고 실패하면 폴백한다', async () => {
+  const calledUrls: string[] = [];
+  globalThis.fetch = async (input) => {
+    const url = String(input);
+    calledUrls.push(url);
+    if (url.includes('gemini-custom-model')) {
+      return geminiResponse({ error: 'busy' }, 503);
+    }
+    return geminiResponse(geminiReceipt());
+  };
+
+  const response = await worker.fetch(
+    scanRequest(),
+    makeEnv({ GEMINI_MODEL: 'gemini-custom-model' }),
+  );
+  assert.equal(response.status, 200);
+  assert.equal(calledUrls.length, 2);
+  assert.match(calledUrls[0] ?? '', /models\/gemini-custom-model:generateContent$/);
+  assert.match(calledUrls[1] ?? '', /models\/gemini-3\.5-flash-lite:generateContent$/);
+});
+
+test('400처럼 다시 시도해도 소용없는 응답은 폴백하지 않는다', async () => {
+  let calls = 0;
+  globalThis.fetch = async () => {
+    calls += 1;
+    return geminiResponse({ error: 'bad request' }, 400);
+  };
+
+  const response = await worker.fetch(scanRequest(), makeEnv());
+  assert.equal(response.status, 502);
+  assert.equal(calls, 1);
+  const body = (await response.json()) as Record<string, unknown>;
+  assert.equal(body.error, 'gemini_failed');
+});
+
+test('modelCandidates는 지정 모델을 먼저 두고 중복을 뺀다', () => {
+  assert.deepEqual(modelCandidates(), [
+    'gemini-3.5-flash-lite',
+    'gemini-3.1-flash-lite',
+    'gemini-3.8-flash',
+  ]);
+  assert.deepEqual(modelCandidates('gemini-3.1-flash-lite'), [
+    'gemini-3.1-flash-lite',
+    'gemini-3.5-flash-lite',
+    'gemini-3.8-flash',
+  ]);
+  assert.deepEqual(modelCandidates('gemini-custom-model'), [
+    'gemini-custom-model',
+    'gemini-3.5-flash-lite',
+    'gemini-3.1-flash-lite',
+    'gemini-3.8-flash',
+  ]);
 });
 
 test('Gemini에 연결하지 못하면 502 gemini_unreachable', async () => {

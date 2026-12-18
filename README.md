@@ -188,7 +188,7 @@ npm run build      # flutter build web(PLATFORM=toss) + dist 조립 + ait build 
 
 - 배너 광고 그룹 ID는 `TOSS_AD_GROUP_ID` 환경 변수로 주입합니다(발급 전에는 공식 테스트 ID `ait-ad-test-banner-id`).
 - 앱 이름은 `AIT_APP_NAME`(콘솔 등록 이름과 같아야 함). 기본값 `indang-eolma`.
-- `PLATFORM=toss` 빌드에서는 화면 아래 **88px + 아래 안전영역**에만 배너 슬롯이 생기고(광고가 못 붙으면 자동으로 접힘), 공유는 토스 공유 시트·이미지 저장은 `File.saveBase64`·클립보드는 토스 SDK 권한 흐름을 탑니다. 일반 웹·모바일 앱 빌드는 달라지는 것이 없습니다.
+- `PLATFORM=toss` 빌드에서는 화면 아래 **88px + 아래 안전영역**에만 배너 슬롯이 생기고(광고가 못 붙으면 자동으로 접힘), 공유는 토스 공유 시트·이미지 저장은 `File.saveBase64`·클립보드는 토스 SDK 권한 흐름을 탑니다. 영수증 사진은 `openCamera`·`fetchAlbumPhotos`(`base64: true, maxWidth: 1600`)로 받고, SDK를 못 쓰는 환경에서는 `image_picker`로 물러납니다. 일반 웹·모바일 앱 빌드는 달라지는 것이 없습니다.
 - 토스 앱 없이 레이아웃만 보려면 `toss/dist`를 정적 서버로 열고 `?aitPreview=1`을 붙입니다(자리표시).
 - 설정은 SDK 3.x 기준 `apps-in-toss.config.ts`(예전 `granite.config.ts`), 배너 API는 `Ads.initializeBanner`·`Ads.attachBanner`(예전 `TossAds.attachBanner`)를 씁니다.
 
@@ -221,9 +221,9 @@ flutter run --dart-define=RECEIPT_PROXY_URL=https://<worker>.workers.dev
 
 | 대상 | 명령 | 내용 |
 |---|---|---|
-| 앱 | `cd app && flutter analyze && flutter test` | 정산 엔진(환율 3모드 · 절사 · 최소 송금 · 잔여 원 배분) 단위 테스트와 화면 위젯 테스트 21개 파일 (248개, 토스 배너·공유·클립보드 15개 포함) |
-| 토스 래퍼 | `cd toss && npm run typecheck` | JS 브리지 타입 검사 (`.ait` 빌드는 `npm run build` — 토스 앱에서의 광고 노출은 콘솔 등록 후 확인) |
-| 프록시 | `cd proxy && npm run check` | 응답 정규화 · 프롬프트 · 한도 · 라우팅 테스트 43개 (외부 네트워크 없이 실행) |
+| 앱 | `cd app && flutter analyze && flutter test` | 정산 엔진(환율 3모드 · 절사 · 최소 송금 · 잔여 원 배분) 단위 테스트와 화면 위젯 테스트 21개 파일 (260개, 토스 배너·공유·클립보드·사진 25개 포함) |
+| 토스 래퍼 | `cd toss && npm run typecheck` | JS 브리지 타입 검사 (`.ait` 빌드는 `npm run build`: 토스 앱에서의 광고 노출은 콘솔 등록 후 확인) |
+| 프록시 | `cd proxy && npm run check` | 응답 정규화 · 프롬프트 · 한도 · 라우팅 · 폴백 재시도 테스트 48개 (외부 네트워크 없이 실행) |
 
 ## 데이터 처리
 

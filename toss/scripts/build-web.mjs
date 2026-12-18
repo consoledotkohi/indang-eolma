@@ -34,7 +34,8 @@ const bridgeFile = await bundleBridge(tossDir);
 
 // 2) Flutter 웹 빌드 (PLATFORM=toss)
 const flutter = process.env.FLUTTER_BIN || 'flutter';
-const flutterArgs = ['build', 'web', '--release', '--base-href', '/'];
+// --no-wasm-dry-run: JS(CanvasKit)만 빌드하므로 wasm 드라이 런을 건너뛰어 빌드를 빠르게 한다.
+const flutterArgs = ['build', 'web', '--release', '--no-wasm-dry-run', '--base-href', '/'];
 for (const define of defines) {
   flutterArgs.push(`--dart-define=${define}`);
 }

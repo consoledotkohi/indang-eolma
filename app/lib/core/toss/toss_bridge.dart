@@ -37,7 +37,51 @@ enum TossShareResult {
   failed,
 }
 
-/// 앱인토스 WebView 브리지 — 배너 광고 · 이미지 저장 · 공유 · 클립보드.
+/// 토스 SDK로 사진을 가져올 곳.
+enum TossImagePickSource {
+  /// 카메라로 찍기(`openCamera`).
+  camera,
+
+  /// 앨범에서 고르기(`fetchAlbumPhotos`).
+  album,
+}
+
+/// 토스 SDK 사진 가져오기 결과.
+enum TossImagePickStatus {
+  /// 사진을 받았다([TossImagePickResult.bytes]).
+  picked,
+
+  /// 사용자가 카메라·앨범을 그냥 닫았다.
+  cancelled,
+
+  /// 토스 환경이 아니거나 SDK를 쓸 수 없어 기존 선택기로 물러나야 한다.
+  unsupported,
+
+  /// 카메라 권한이 거부됐다.
+  cameraDenied,
+
+  /// 사진 보관함 권한이 거부됐다.
+  photosDenied,
+
+  /// 그 밖의 오류.
+  failed,
+}
+
+/// 토스 SDK로 받은 사진 한 장.
+class TossImagePickResult {
+  const TossImagePickResult({required this.status, this.bytes, this.mimeType});
+
+  /// 결과 종류.
+  final TossImagePickStatus status;
+
+  /// 사진 바이트(받았을 때만).
+  final Uint8List? bytes;
+
+  /// 사진 형식(받았을 때만, 예: `image/jpeg`).
+  final String? mimeType;
+}
+
+/// 앱인토스 WebView 브리지 - 배너 광고 · 이미지 저장 · 공유 · 클립보드 · 카메라·앨범.
 abstract interface class TossBridge {
   /// 이 빌드에 `toss_bridge.js`(`window.IndangTossBridge`)가 올라와 있는지.
   bool get isAvailable;
@@ -75,6 +119,13 @@ abstract interface class TossBridge {
 
   /// 토스 SDK(`Clipboard.getText`)로 글을 읽는다. 못 읽으면 null.
   Future<String?> readText();
+
+  /// 토스 WebView 안에서 카메라·앨범 SDK를 부를 수 있는지.
+  bool get supportsImagePick;
+
+  /// 토스 SDK(`openCamera`·`fetchAlbumPhotos`)로 사진 한 장을 받는다.
+  /// `base64: true, maxWidth: 1600`으로 요청하고 `data:` URI를 풀어 바이트로 돌려준다.
+  Future<TossImagePickResult> pickImage(TossImagePickSource source);
 }
 
 /// 플랫폼에 맞는 브리지를 만든다 — 웹은 JS 브리지, 그 밖은 스텁.

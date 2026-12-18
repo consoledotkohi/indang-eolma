@@ -122,7 +122,7 @@ abstract class PartyRepositoryBase {
     await _persist();
   }
 
-  /// 체험용 샘플 모임 4건으로 되돌린다(설정의 '체험용 샘플 데이터 불러오기').
+  /// 체험용 샘플 모임 1건으로 되돌린다(설정의 '체험용 샘플 데이터 불러오기').
   Future<void> resetToSamples() async {
     _parties = SampleParties.build();
     await _persist();

@@ -60,7 +60,7 @@ lib/
 
 ## ⑩ 영수증 스캔 1일 10회 (Commit 10)
 
-- **모델은 flash-lite** — 프록시의 `GEMINI_MODEL` 기본값을 `gemini-flash-lite-latest`(flash-lite 계열 최신 별칭)로 바꿨다. 영수증에서 글자만 읽어 내면 되므로 더 무거운 모델을 쓸 이유가 없고, 하루 10회 한도라도 지연·비용을 줄이는 쪽이 사용자에게 낫다고 보았다.
+- **모델**: 프록시 기본 모델은 `gemini-3.5-flash-lite`(뉴질랜드·일본 영수증 100% 인식, 실측 약 2초)다. Gemini가 429·5xx로 실패하면 워커가 `gemini-3.1-flash-lite` → `gemini-3.8-flash` 순으로 폴백 재시도하고, 앱의 프록시 타임아웃은 35초다(재시도 시간 포함).
 - **한도는 서버에** — 워커가 `/scan` 성공·한도 초과(429) 응답에 `rateLimit: { limit, remaining, resetSeconds }`를 담고, 같은 값을 `x-ratelimit-limit` · `x-ratelimit-remaining` · `x-ratelimit-reset` 헤더로도 내려준다. 웹 빌드가 헤더를 읽을 수 있게 CORS `access-control-expose-headers`에 넣었다. 본문과 헤더에 같은 값을 넣은 이유는, 웹은 `fetch` 응답 본문을 쓰고 네이티브는 본문·헤더 둘 다 볼 수 있어서다.
 - **앱의 배지** — `core/scan/scan_quota.dart`가 한도·남은 횟수·문구를 들고, `ScanQuotaController`(ChangeNotifier)가 `ScanQuotaScope`로 화면에 내려간다. 지출 추가 시트의 영수증 스캔 카드에 `오늘 9/10회 남음` 배지, 검수 화면 미리보기 아래에 `오늘 남은 스캔 9/10회` 한 줄을 두었다. 한도를 다 쓰면 배지가 `오늘 한도 소진 · 내일 초기화`로 바뀌고 스캔 버튼이 잠긴다.
 - **세는 자리** — 프록시 주소가 있는 빌드에서는 응답의 `rateLimit`이 기준이다(서버가 센 값). 데모·오프라인처럼 호출이 없는 경우에는 앱이 로컬에서 한 번씩 세고, 응답이 오면 그 값으로 덮어쓴다. 오늘 쓴 횟수는 `settings.json`의 `scanQuota`에 날짜와 함께 남기므로 자정이 지나면 0회로 돌아간다.
@@ -72,4 +72,4 @@ lib/
 - **JS 브리지 어댑터** — `core/toss/toss_bridge.dart`(계약) + `toss_bridge_web.dart`(`window.IndangTossBridge`를 `dart:js_interop`로 호출) + `toss_bridge_stub.dart`(비웹 스텁). JS 원본과 `.ait` 빌드는 `../toss/`에 있다. `TossBridgeScope`가 앱의 브리지 하나를 화면 트리에 내려 배너·공유·클립보드가 같이 쓴다.
 - **배너 슬롯** — `core/toss/toss_banner_controller.dart`가 `TossBannerStatus(hidden|loading|visible)`를 들고, `core/toss/toss_banner_frame.dart`가 `MaterialApp.builder`에서 안쪽 앱을 아래 자리(**88px + `MediaQuery.viewPadding.bottom`**)만큼 `Column`으로 줄인다. 아래 안전영역은 배너가 차지하므로 안쪽 앱의 bottom `SafeArea` 여백은 0으로 넘긴다. 실제 배너는 JS가 화면 맨 아래(`position: fixed; bottom: 0`)에 만든 DOM 컨테이너(`#indang-toss-banner-shell`)가 이 자리 위에 덮고, 컨테이너의 아래 여백도 Flutter가 넘긴 px로 맞춘다.
 - **광고 실패 처리** — `onNoFill`·`onAdFailedToRender`·초기화 실패·미지원(토스 앱 5.241.0 미만 포함)이면 컨트롤러가 `hidden`으로 바뀌어 슬롯이 접히고 FAB·하단 버튼이 원래 자리로 돌아온다. 광고 그룹 ID는 `--dart-define=TOSS_AD_GROUP_ID`(기본 `ait-ad-test-banner-id` — 공식 테스트용 리스트형 배너 ID).
-- **토스 WebView에서 바뀌는 길** — `TossSettlementSharer`가 카카오 SDK 대신 `Share.sendMessage`를 쓰고, `receipt_storage_web.dart`는 토스 빌드에서 `File.saveBase64`로 PNG를 저장하며, `core/platform/app_clipboard.dart`는 토스 SDK 클립보드(권한 흐름)를 먼저 타고 기본 클립보드로 폴백한다. `image_picker`는 웹 `<input type=file>` 경로를 그대로 쓴다(앱인토스 WebView 표준 Web API 허용).
+- **토스 WebView에서 바뀌는 길**: `TossSettlementSharer`가 카카오 SDK 대신 `Share.sendMessage`를 쓰고, `receipt_storage_web.dart`는 토스 빌드에서 `File.saveBase64`로 PNG를 저장하며, `core/platform/app_clipboard.dart`는 토스 SDK 클립보드(권한 흐름)를 먼저 타고 기본 클립보드로 폴백한다. 영수증 사진은 `TossReceiptImagePicker`가 토스 SDK `openCamera`·`fetchAlbumPhotos`(`base64: true, maxWidth: 1600`)로 받고, SDK를 못 쓰는 환경에서는 기존 `image_picker`로 물러난다.

@@ -12,16 +12,41 @@
  * - 기기 저장: `File.saveBase64` (토스 WebView의 iOS는 blob: 다운로드를 막는다).
  * - 공유: `Share.sendMessage` (앱인토스는 카카오톡 공유 SDK를 막고 자체 공유 시트를 쓴다).
  * - 클립보드: `Clipboard.setText` / `Clipboard.getText` (권한 동의 흐름 포함).
+ * - 사진: `openCamera`(카메라) / `fetchAlbumPhotos`(앨범)에 `base64: true, maxWidth: 1600`을
+ *   요청해 `data:` URI를 base64·MIME으로 풀어 돌려준다. 토스 WebView 밖이거나 지원하지
+ *   않으면 `unsupported`를 돌려줘 Dart가 기존 `image_picker`로 물러나게 한다.
  *
  * 토스 앱 밖(일반 브라우저 미리보기)에서는 SDK 상수(`window.__appsInTossConstants`)가 없어
  * `isSupported()`조차 던지므로, 모든 호출을 try/catch로 감싸고 "미지원"을 돌려준다.
  * 단 `?aitPreview=1` 쿼리가 있으면 배너 자리만 레이아웃 확인용 자리표시로 그린다.
  */
-import { Ads, Clipboard, Environment, File, Share } from '@apps-in-toss/web-framework';
+import {
+  Ads,
+  Clipboard,
+  Environment,
+  File,
+  Share,
+  fetchAlbumPhotos,
+  openCamera,
+} from '@apps-in-toss/web-framework';
 
 type BannerState = 'rendered' | 'hidden';
 type ShareResult = 'shared' | 'unsupported' | 'failed';
 type SaveResult = 'saved' | 'unsupported';
+type ImagePickSource = 'camera' | 'album';
+type ImagePickStatus =
+  | 'picked'
+  | 'cancelled'
+  | 'unsupported'
+  | 'camera-denied'
+  | 'photos-denied'
+  | 'failed';
+
+interface ImagePickResult {
+  status: ImagePickStatus;
+  base64?: string;
+  mimeType?: string;
+}
 
 interface AttachBannerParams {
   /** 앱인토스 콘솔에서 발급한 광고 그룹 ID. 개발 단계에는 `ait-ad-test-banner-id`. */
@@ -41,6 +66,8 @@ interface IndangTossBridge {
   shareMessage(message: string): Promise<ShareResult>;
   copyText(text: string): Promise<boolean>;
   readText(): Promise<string | null>;
+  supportsImagePick(): boolean;
+  pickImage(source: ImagePickSource): Promise<ImagePickResult>;
 }
 
 declare global {
@@ -380,8 +407,111 @@ async function readText(): Promise<string | null> {
   }
 }
 
+/** 카메라·앨범 SDK를 부를 수 있는 환경인지(토스 WebView 안인지). */
+function imagePickSupported(): boolean {
+  if (!isTossRuntime()) {
+    return false;
+  }
+  try {
+    return (
+      typeof window !== 'undefined' &&
+      (window as unknown as { ReactNativeWebView?: unknown }).ReactNativeWebView != null &&
+      typeof openCamera === 'function' &&
+      typeof fetchAlbumPhotos === 'function'
+    );
+  } catch {
+    return false;
+  }
+}
+
+/** `data:image/jpeg;base64,...` 또는 순수 base64를 `{ base64, mimeType }`으로 나눈다. */
+function splitDataUri(dataUri: string): { base64: string; mimeType: string } | null {
+  if (typeof dataUri !== 'string' || dataUri.length === 0) {
+    return null;
+  }
+  const match = /^data:([^;,]+)?(;base64)?,(.*)$/s.exec(dataUri);
+  if (match) {
+    const mimeType = (match[1] || 'image/jpeg').trim().toLowerCase();
+    return { base64: match[3] ?? '', mimeType };
+  }
+  // 접두어 없이 base64 원문만 오는 경우도 JPEG로 보고 받는다.
+  return { base64: dataUri, mimeType: 'image/jpeg' };
+}
+
+function errorFields(error: unknown): { code: string; name: string; message: string } {
+  const value = (error ?? {}) as { code?: unknown; name?: unknown; message?: unknown };
+  return {
+    code: typeof value.code === 'string' ? value.code : '',
+    name: typeof value.name === 'string' ? value.name : '',
+    message: typeof value.message === 'string' ? value.message : '',
+  };
+}
+
+function isCancelFailure(error: unknown): boolean {
+  const { code, name, message } = errorFields(error);
+  return /cancel/i.test(code) || /cancel/i.test(name) || /취소/.test(message);
+}
+
+function isUnsupportedFailure(error: unknown): boolean {
+  const { code, name, message } = errorFields(error);
+  return (
+    /UNSUPPORTED/i.test(code) ||
+    /UNSUPPORTED/i.test(name) ||
+    /UNSUPPORTED/i.test(message) ||
+    /웹뷰 환경|ReactNativeWebView|토스 앱 안에서만|지원하지/.test(message)
+  );
+}
+
+function isPermissionFailure(error: unknown): boolean {
+  const { code, name, message } = errorFields(error);
+  return /permission/i.test(code) || /permission/i.test(name) || /권한/.test(message);
+}
+
+/** 카메라·앨범 SDK로 사진 한 장을 `base64`·`mimeType`으로 돌려준다. */
+async function pickImage(source: ImagePickSource): Promise<ImagePickResult> {
+  if (source !== 'camera' && source !== 'album') {
+    return { status: 'failed' };
+  }
+  if (!imagePickSupported()) {
+    return { status: 'unsupported' };
+  }
+  const options = { base64: true, maxWidth: 1600 };
+  try {
+    let dataUri = '';
+    if (source === 'camera') {
+      const image = await openCamera(options);
+      dataUri = image?.dataUri ?? '';
+    } else {
+      // 앨범은 한 장만 고른다(영수증 1장). 취소하면 빈 배열이 온다.
+      const photos = await fetchAlbumPhotos({ ...options, maxCount: 1 });
+      const first = Array.isArray(photos) && photos.length > 0 ? photos[0] : null;
+      dataUri = first?.dataUri ?? '';
+    }
+    const parsed = splitDataUri(dataUri);
+    if (!parsed || parsed.base64.length === 0) {
+      return { status: 'cancelled' };
+    }
+    return {
+      status: 'picked',
+      base64: parsed.base64,
+      mimeType: parsed.mimeType,
+    };
+  } catch (error) {
+    if (isCancelFailure(error)) {
+      return { status: 'cancelled' };
+    }
+    if (isUnsupportedFailure(error)) {
+      return { status: 'unsupported' };
+    }
+    if (isPermissionFailure(error)) {
+      return { status: source === 'camera' ? 'camera-denied' : 'photos-denied' };
+    }
+    return { status: 'failed' };
+  }
+}
+
 const bridge: IndangTossBridge = Object.freeze({
-  version: 1,
+  version: 2,
   attachBanner,
   updateBannerInset,
   detachBanner,
@@ -389,6 +519,8 @@ const bridge: IndangTossBridge = Object.freeze({
   shareMessage,
   copyText,
   readText,
+  supportsImagePick: imagePickSupported,
+  pickImage,
 });
 
 try {

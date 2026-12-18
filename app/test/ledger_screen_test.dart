@@ -200,12 +200,13 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(controller.partyById('sample-chingdao'), isNull);
-      expect(controller.parties.length, 3);
+      expect(controller.parties.length, 0);
       expect(
         find.byKey(const Key('home-party-card-sample-chingdao')),
         findsNothing,
       );
-      expect(find.text('완료 3'), findsOneWidget);
+      expect(find.text('완료 0'), findsOneWidget);
+      expect(find.text('아직 모임이 없어요'), findsOneWidget);
     });
 
     testWidgets('정산 결과 보기를 누르면 정산 결과 화면으로 이동한다', (WidgetTester tester) async {

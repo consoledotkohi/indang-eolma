@@ -124,30 +124,39 @@ class _SettlementScreenState extends State<SettlementScreen> {
               )
             else ...<Widget>[
               const SizedBox(height: 10),
-              SettlementParticipantsCard(party: party, result: result),
-              const SizedBox(height: 10),
-              SettlementTransferCard(
-                party: party,
-                result: result,
-                onCopyTransfers: () => unawaited(
-                  _copy(
-                    SettlementText.transferDigest(party: party, result: result),
-                    '보낼 돈을 복사했어요',
-                  ),
-                ),
-                onCopyAccount: party.leaderAccount == null
-                    ? null
-                    : () => unawaited(
-                        _copy(
-                          SettlementText.accountLine(party) ?? '',
-                          '계좌번호를 복사했어요',
-                        ),
-                      ),
-                onRoundingChange: (RoundingUnit unit) =>
-                    unawaited(_changeRoundingUnit(party, unit)),
+              RepaintBoundary(
+                child: SettlementParticipantsCard(party: party, result: result),
               ),
               const SizedBox(height: 10),
-              SettlementSummaryCard(party: party, result: result),
+              RepaintBoundary(
+                child: SettlementTransferCard(
+                  party: party,
+                  result: result,
+                  onCopyTransfers: () => unawaited(
+                    _copy(
+                      SettlementText.transferDigest(
+                        party: party,
+                        result: result,
+                      ),
+                      '보낼 돈을 복사했어요',
+                    ),
+                  ),
+                  onCopyAccount: party.leaderAccount == null
+                      ? null
+                      : () => unawaited(
+                          _copy(
+                            SettlementText.accountLine(party) ?? '',
+                            '계좌번호를 복사했어요',
+                          ),
+                        ),
+                  onRoundingChange: (RoundingUnit unit) =>
+                      unawaited(_changeRoundingUnit(party, unit)),
+                ),
+              ),
+              const SizedBox(height: 10),
+              RepaintBoundary(
+                child: SettlementSummaryCard(party: party, result: result),
+              ),
             ],
           ],
         ),

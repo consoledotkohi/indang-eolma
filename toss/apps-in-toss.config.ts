@@ -29,9 +29,12 @@ export default defineConfig({
     theme: 'light',
   },
   permissions: [
-    // 정산 문구·계좌번호 복사 / 메모 붙여넣기 — JS 브리지의 Clipboard.setText·getText가 쓴다.
+    // 정산 문구·계좌번호 복사 / 메모 붙여넣기: JS 브리지의 Clipboard.setText·getText가 쓴다.
     { name: 'clipboard', access: 'read' },
     { name: 'clipboard', access: 'write' },
+    // 영수증 촬영(openCamera)·앨범 사진 고르기(fetchAlbumPhotos).
+    { name: 'camera', access: 'access' },
+    { name: 'photos', access: 'read' },
   ],
   webBundleDir: 'dist',
 });

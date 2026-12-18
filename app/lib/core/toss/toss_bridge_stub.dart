@@ -46,4 +46,12 @@ class _StubTossBridge implements TossBridge {
 
   @override
   Future<String?> readText() async => null;
+
+  @override
+  bool get supportsImagePick => false;
+
+  @override
+  Future<TossImagePickResult> pickImage(TossImagePickSource source) async {
+    return const TossImagePickResult(status: TossImagePickStatus.unsupported);
+  }
 }

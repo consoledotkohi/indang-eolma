@@ -16,14 +16,12 @@ void main() {
     // 캐치프레이즈 배너
     expect(find.text('모임 정산, 한 번에'), findsOneWidget);
     expect(find.text('헷갈리지 않는 정산'), findsOneWidget);
-    // 진행 중 모임 카드 — 정산 엔진이 계산한 총 지출과 내 정산
+    // 진행 중 모임 카드: 정산 엔진이 계산한 총 지출과 내 정산
     expect(find.text('칭다오 2박3일 여행'), findsOneWidget);
     expect(find.text('453,900원'), findsOneWidget);
     expect(find.text('내가 받을 돈'), findsOneWidget);
-    // 완료 목록
-    expect(find.text('판교 팀 회식 1~3차'), findsOneWidget);
-    expect(find.text('제주 1박2일'), findsOneWidget);
-    expect(find.text('워크숍 · 강릉'), findsOneWidget);
+    // 샘플은 핵심 1개만 있어 완료 목록은 뜨지 않는다.
+    expect(find.text('완료 0'), findsOneWidget);
     // 퀵바
     expect(find.text('영수증 스캔'), findsOneWidget);
     expect(find.text('1/N 계산'), findsOneWidget);
@@ -37,14 +35,14 @@ void main() {
     expect(find.text('진행 중'), findsOneWidget);
   });
 
-  testWidgets('완료된 모임을 누르면 그 모임의 상세 화면으로 간다', (WidgetTester tester) async {
+  testWidgets('진행 중 모임을 누르면 그 모임의 상세 화면으로 간다', (WidgetTester tester) async {
     usePhoneSurface(tester);
     await pumpApp(tester);
 
-    await tester.tap(find.byKey(const Key('home-settled-row-sample-jeju')));
+    await tester.tap(find.byKey(const Key('home-party-card-sample-chingdao')));
     await tester.pumpAndSettle();
 
-    expect(find.text('제주 1박2일'), findsOneWidget);
+    expect(find.text('칭다오 2박3일 여행'), findsOneWidget);
     expect(find.text('걷은 공금'), findsOneWidget);
     expect(find.text('정산 결과 보기'), findsOneWidget);
   });

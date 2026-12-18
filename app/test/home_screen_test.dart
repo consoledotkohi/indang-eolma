@@ -132,11 +132,12 @@ void main() {
       final List<Party> samples = SampleParties.build();
       final Party chingdao = samples.first;
 
+      expect(samples.length, 1);
       expect(chingdao.title, '칭다오 2박3일 여행');
       expect(chingdao.poolTotalKrw, 450000);
       expect(chingdao.expenses.length, 4);
       expect(chingdao.leader?.name, '민수');
-      expect(samples.where((Party party) => party.isSettled).length, 3);
+      expect(samples.where((Party party) => party.isSettled).length, 0);
     });
   });
 }

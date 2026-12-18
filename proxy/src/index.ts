@@ -31,7 +31,7 @@ import {
 export interface Env {
   /** `wrangler secret put GEMINI_API_KEY` 로 넣는다. 코드·설정에 적지 않는다. */
   GEMINI_API_KEY?: string;
-  /** 사용할 모델(기본 `gemini-flash-lite-latest`). */
+  /** 먼저 시도할 모델(기본 `gemini-3.5-flash-lite`). 실패하면 폴백 목록을 차례로 시도한다. */
   GEMINI_MODEL?: string;
   /** 앱과 공유하는 토큰. 넣으면 `x-app-token` 헤더가 맞아야 호출된다. */
   APP_TOKEN?: string;
@@ -46,7 +46,13 @@ export interface Env {
 }
 
 const SERVICE = 'indang-eolma-proxy';
-const DEFAULT_MODEL = 'gemini-flash-lite-latest';
+const DEFAULT_MODEL = 'gemini-3.5-flash-lite';
+/** Gemini가 한도 초과·과부하로 실패할 때 순서대로 다시 시도할 모델. */
+const FALLBACK_MODELS = [
+  'gemini-3.5-flash-lite',
+  'gemini-3.1-flash-lite',
+  'gemini-3.8-flash',
+] as const;
 const DEFAULT_DAILY_LIMIT = 10;
 const DEFAULT_MAX_BODY_BYTES = 5 * 1024 * 1024;
 
@@ -147,7 +153,19 @@ function failure(
   );
 }
 
-/** 환경변수 숫자 읽기 — 잘못 적혀 있으면 기본값. */
+/** 이번 요청에서 시도할 모델 목록: 지정 모델(또는 기본 모델) 먼저, 그 뒤 폴백 모델. */
+export function modelCandidates(configured?: string): string[] {
+  const primary = configured?.trim() || DEFAULT_MODEL;
+  const list = [primary, ...FALLBACK_MODELS];
+  return list.filter((model, index) => list.indexOf(model) === index);
+}
+
+/** 다른 모델로 다시 시도할 만한 응답인지: 한도 초과(429)와 서버 오류(5xx). */
+function isRetryableStatus(status: number): boolean {
+  return status === 429 || status >= 500;
+}
+
+/** 환경변수 숫자 읽기: 잘못 적혀 있으면 기본값. */
 function readPositiveInt(value: string | undefined, fallback: number): number {
   if (!value) {
     return fallback;
@@ -178,10 +196,12 @@ export default {
     }
 
     if (pathname === '/health') {
+      const candidates = modelCandidates(env.GEMINI_MODEL);
       return json(env, {
         ok: true,
         service: SERVICE,
-        model: env.GEMINI_MODEL ?? DEFAULT_MODEL,
+        model: candidates[0],
+        fallbackModels: candidates.slice(1),
         geminiKeyConfigured: Boolean(env.GEMINI_API_KEY),
         dailyLimit: readPositiveInt(
           env.RATE_LIMIT_PER_DAY,
@@ -299,28 +319,48 @@ export async function handleScan(
   }
 
   // 6) Gemini Vision 호출 — 이미지는 이 요청 안에서만 쓰고 어디에도 남기지 않는다.
-  const geminiCall = buildGeminiRequest({
-    model: env.GEMINI_MODEL ?? DEFAULT_MODEL,
-    apiKey: env.GEMINI_API_KEY,
-    imageBase64: image,
-    mimeType,
-    currencyHint,
-  });
+  //    한도 초과(429)·서버 오류(5xx)면 다음 폴백 모델로 차례로 다시 시도한다.
+  const candidates = modelCandidates(env.GEMINI_MODEL);
+  let geminiResponse: Response | null = null;
+  let usedModel = candidates[0] ?? DEFAULT_MODEL;
+  for (const model of candidates) {
+    const geminiCall = buildGeminiRequest({
+      model,
+      apiKey: env.GEMINI_API_KEY,
+      imageBase64: image,
+      mimeType,
+      currencyHint,
+    });
 
-  let geminiResponse: Response;
-  try {
-    geminiResponse = await fetch(geminiCall.url, geminiCall.init);
-  } catch {
-    return failure(
-      env,
-      502,
-      'gemini_unreachable',
-      '영수증을 읽지 못했어요. 잠시 뒤 다시 시도해 주세요',
-    );
+    let response: Response;
+    try {
+      response = await fetch(geminiCall.url, geminiCall.init);
+    } catch {
+      return failure(
+        env,
+        502,
+        'gemini_unreachable',
+        '영수증을 읽지 못했어요. 잠시 뒤 다시 시도해 주세요',
+      );
+    }
+
+    if (response.ok) {
+      geminiResponse = response;
+      usedModel = model;
+      break;
+    }
+    if (!isRetryableStatus(response.status)) {
+      // 응답 본문은 남기지 않는다(요청 내용이 섞일 수 있다). 상태 코드만 돌려준다.
+      return failure(
+        env,
+        502,
+        'gemini_failed',
+        '영수증을 읽지 못했어요. 잠시 뒤 다시 시도해 주세요',
+      );
+    }
   }
 
-  if (!geminiResponse.ok) {
-    // 응답 본문은 남기지 않는다(요청 내용이 섞일 수 있다). 상태 코드만 돌려준다.
+  if (geminiResponse === null) {
     return failure(
       env,
       502,
@@ -366,6 +406,8 @@ export async function handleScan(
     {
       ok: true,
       ...receipt,
+      // 실제로 결과를 돌려준 모델(폴백으로 바뀌었는지 확인용).
+      model: usedModel,
       // `remaining`은 예전 앱과의 호환을 위해 남긴다 — 새 앱은 `rateLimit`을 읽는다.
       remaining: decision.remaining,
       rateLimit: rateLimitInfo(decision),

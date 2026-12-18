@@ -1,20 +1,20 @@
 import '../models/models.dart';
 
-/// 첫 실행용 샘플 모임 — 시안 ①·②를 그대로 확인할 수 있는 데이터.
+/// 첫 실행용 샘플 모임: 체험에 필요한 핵심 1개만 둔다.
 ///
-/// 1번은 기획서 v1.1 §6 검증 사례(칭다오 2박3일)와 같은 값이다:
+/// `칭다오 2박3일 여행`은 기획서 v1.1 §6 검증 사례와 같은 값으로,
+/// 공금·차수·품목별·해외환율 정산의 핵심 케이스가 모두 들어 있다:
 /// 걷은 공금 450,000원 · 총 지출 453,900원 · 총무가 1,300원 받을 돈.
-/// 나머지 3건은 시안 ①의 완료 목록(판교 팀 회식 · 제주 · 워크숍)을 옮겼다.
 ///
 /// 금액을 고치면 `test/settlement_engine_test.dart`의 같은 사례와
 /// `test/home_screen_test.dart`의 기대값도 함께 고친다.
 abstract final class SampleParties {
-  /// 샘플 모임 4건을 새로 만든다(매 호출이 독립된 객체).
+  /// 샘플 모임 1건을 새로 만든다(매 호출이 독립된 객체).
   static List<Party> build() {
-    return <Party>[_chingdao(), _pangyoDinner(), _jeju(), _gangneung()];
+    return <Party>[_chingdao()];
   }
 
-  // ── ① 진행 중: 칭다오 2박3일 여행 ──────────────────────────────────
+  // ── 진행 중: 칭다오 2박3일 여행 ──────────────────────────────────
   static const String _minsu = 'sample-minsu';
   static const String _jimin = 'sample-jimin';
   static const String _hyunwoo = 'sample-hyunwoo';
@@ -116,149 +116,6 @@ abstract final class SampleParties {
           isFromPool: true,
           participantIds: _all,
           paidAt: DateTime(2026, 12, 15, 15),
-        ),
-      ],
-    );
-  }
-
-  // ── ② 완료 목록 ────────────────────────────────────────────────────
-  static Party _pangyoDinner() {
-    const String leader = 'sample-hoesik-1';
-    const List<String> people = <String>[
-      leader,
-      'sample-hoesik-2',
-      'sample-hoesik-3',
-      'sample-hoesik-4',
-      'sample-hoesik-5',
-      'sample-hoesik-6',
-      'sample-hoesik-7',
-      'sample-hoesik-8',
-    ];
-    const List<String> names = <String>[
-      '민수',
-      '지민',
-      '현우',
-      '서연',
-      '도윤',
-      '하윤',
-      '지호',
-      '수아',
-    ];
-    return Party(
-      id: 'sample-pangyo',
-      title: '판교 팀 회식 1~3차',
-      createdAt: DateTime(2026, 11, 28, 18, 20),
-      isSettled: true,
-      settledAt: DateTime(2026, 12, 2, 10, 15),
-      pooledFundKrw: 320000,
-      members: <Member>[
-        for (int i = 0; i < people.length; i++)
-          Member(id: people[i], name: names[i], isLeader: i == 0),
-      ],
-      expenses: <Expense>[
-        const Expense(
-          id: 'sample-h1',
-          title: '고깃집',
-          originalAmount: 248000,
-          roundLabel: '1차',
-          isFromPool: true,
-          participantIds: people,
-        ),
-        const Expense(
-          id: 'sample-h2',
-          title: '2차 호프',
-          originalAmount: 96000,
-          roundLabel: '2차',
-          paidByMemberId: leader,
-          participantIds: people,
-        ),
-      ],
-    );
-  }
-
-  static Party _jeju() {
-    const String leader = 'sample-jeju-1';
-    const List<String> people = <String>[
-      leader,
-      'sample-jeju-2',
-      'sample-jeju-3',
-      'sample-jeju-4',
-    ];
-    return Party(
-      id: 'sample-jeju',
-      title: '제주 1박2일',
-      createdAt: DateTime(2026, 11, 6, 8, 0),
-      isSettled: true,
-      settledAt: DateTime(2026, 11, 8, 21, 40),
-      pooledFundKrw: 400000,
-      members: const <Member>[
-        Member(id: leader, name: '지민', isLeader: true),
-        Member(id: 'sample-jeju-2', name: '현우'),
-        Member(id: 'sample-jeju-3', name: '서연'),
-        Member(id: 'sample-jeju-4', name: '도윤'),
-      ],
-      expenses: <Expense>[
-        const Expense(
-          id: 'sample-j1',
-          title: '렌터카',
-          originalAmount: 186000,
-          roundLabel: '1차',
-          isFromPool: true,
-          participantIds: people,
-        ),
-        const Expense(
-          id: 'sample-j2',
-          title: '흑돼지',
-          originalAmount: 176000,
-          roundLabel: '2차',
-          isFromPool: true,
-          participantIds: people,
-        ),
-      ],
-    );
-  }
-
-  static Party _gangneung() {
-    const String leader = 'sample-gangneung-1';
-    const List<String> people = <String>[
-      leader,
-      'sample-gangneung-2',
-      'sample-gangneung-3',
-      'sample-gangneung-4',
-      'sample-gangneung-5',
-      'sample-gangneung-6',
-    ];
-    return Party(
-      id: 'sample-gangneung',
-      title: '워크숍 · 강릉',
-      createdAt: DateTime(2026, 9, 10, 9, 0),
-      isSettled: true,
-      settledAt: DateTime(2026, 9, 12, 19, 5),
-      pooledFundKrw: 360000,
-      members: const <Member>[
-        Member(id: leader, name: '현우', isLeader: true),
-        Member(id: 'sample-gangneung-2', name: '민수'),
-        Member(id: 'sample-gangneung-3', name: '지민'),
-        Member(id: 'sample-gangneung-4', name: '하윤'),
-        Member(id: 'sample-gangneung-5', name: '지호'),
-        Member(id: 'sample-gangneung-6', name: '수아'),
-      ],
-      expenses: <Expense>[
-        const Expense(
-          id: 'sample-g1',
-          title: '숙소',
-          originalAmount: 300000,
-          roundLabel: '1차',
-          isFromPool: true,
-          participantIds: people,
-        ),
-        const Expense(
-          id: 'sample-g2',
-          title: '회의실 · 커피',
-          originalAmount: 72000,
-          roundLabel: '2차',
-          isFromPool: true,
-          participantIds: people,
         ),
       ],
     );

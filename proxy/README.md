@@ -34,12 +34,17 @@ proxy/
 ### `GET /health`
 
 ```json
-{ "ok": true, "service": "indang-eolma-proxy", "model": "gemini-flash-lite-latest",
+{ "ok": true, "service": "indang-eolma-proxy", "model": "gemini-3.5-flash-lite",
+  "fallbackModels": ["gemini-3.1-flash-lite", "gemini-3.8-flash"],
   "geminiKeyConfigured": true, "dailyLimit": 10, "rateLimitStore": "kv" }
 ```
 
-모델은 `GEMINI_MODEL` 환경변수로 바꿉니다(기본 `gemini-flash-lite-latest` — flash-lite 계열 최신 별칭).
-`gemini-2.5-flash-lite`는 신규 API 키에서 404(`no longer available to new users`)가 나므로 쓰지 않습니다.
+모델은 `GEMINI_MODEL` 환경변수로 바꿉니다(기본 `gemini-3.5-flash-lite`: 뉴질랜드·일본 영수증을
+100% 인식하며 실측 약 2초). Gemini가 `429`(한도 초과)나 `5xx`(과부하)로 실패하면 바로 `502`로
+끝내지 않고 **폴백 모델을 순서대로 다시 시도**합니다: `gemini-3.5-flash-lite` →
+`gemini-3.1-flash-lite` → `gemini-3.8-flash`. `GEMINI_MODEL`을 지정하면 그 모델이 맨 앞에
+오고, 이어서 같은 폴백 목록을 시도합니다. `400`처럼 다시 시도해도 소용없는 응답은 바로 실패합니다.
+(`gemini-2.5-flash-lite`는 신규 API 키에서 404 `no longer available to new users`가 나므로 쓰지 않습니다.)
 
 ### `POST /scan`
 
@@ -54,7 +59,7 @@ proxy/
 ```json
 { "ok": true, "storeName": "훠궈", "currency": "CNY",
   "items": [ { "name": "소고기 세트", "quantity": 1, "unitAmount": 58 } ],
-  "totalAmount": 100, "confidence": 0.82, "remaining": 9,
+  "totalAmount": 100, "confidence": 0.82, "model": "gemini-3.5-flash-lite", "remaining": 9,
   "rateLimit": { "limit": 10, "remaining": 9, "resetSeconds": 43200 } }
 ```
 
@@ -92,7 +97,7 @@ proxy/
 npm install
 cp .dev.vars.example .dev.vars   # GEMINI_API_KEY (선택: APP_TOKEN) 채우기
 npm run dev                      # http://localhost:8787/health
-npm run test                     # node --test (외부 네트워크 없이 43개)
+npm run test                     # node --test (외부 네트워크 없이 48개)
 npm run typecheck                # tsc --noEmit
 npm run check                    # typecheck + test
 npm run deploy                   # wrangler deploy
@@ -123,4 +128,4 @@ wrangler kv namespace create RATE_LIMIT
 
 - `test/receipt.test.ts` — JSON 추출, 정규화(통화·수량·세금 줄·상한), 프롬프트·요청 본문
 - `test/rate_limit.test.ts` — 날짜 키·IP 해시·메모리/KV 카운터
-- `test/worker.test.ts` — 라우팅·토큰·크기·한도·Gemini 실패·정상 응답
+- `test/worker.test.ts`: 라우팅·토큰·크기·한도·Gemini 실패·폴백 재시도·정상 응답

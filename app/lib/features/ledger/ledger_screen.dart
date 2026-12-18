@@ -129,12 +129,14 @@ class _LedgerScreenState extends State<LedgerScreen> {
               for (final Expense expense in visible)
                 Padding(
                   padding: const EdgeInsets.only(bottom: 9),
-                  child: ExpenseCard(
-                    party: party,
-                    expense: expense,
-                    krwAmount: result.krwOfExpense(expense.id) ?? 0,
-                    onToggleMember: (String memberId) =>
-                        unawaited(_toggleMember(party, expense, memberId)),
+                  child: RepaintBoundary(
+                    child: ExpenseCard(
+                      party: party,
+                      expense: expense,
+                      krwAmount: result.krwOfExpense(expense.id) ?? 0,
+                      onToggleMember: (String memberId) =>
+                          unawaited(_toggleMember(party, expense, memberId)),
+                    ),
                   ),
                 ),
             if (party.expenses.isNotEmpty) const LedgerRoundNote(),

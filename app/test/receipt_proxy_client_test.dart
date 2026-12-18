@@ -12,6 +12,21 @@ import 'support/jpeg_fixture.dart';
 
 void main() {
   group('ReceiptProxyClient — 프록시 응답 파싱', () {
+    test('기본 타임아웃은 35초다(폴백 모델 재시도시간 포함)', () async {
+      final FakeTransport transport = FakeTransport(
+        (FakeTransportCall call) async =>
+            ReceiptProxyResponse(statusCode: 200, body: successBody()),
+      );
+      final ReceiptProxyClient client = ReceiptProxyClient(
+        baseUrl: 'https://proxy.example.workers.dev',
+        transport: transport,
+      );
+      expect(client.timeout, const Duration(seconds: 35));
+
+      await client.scan(jpegBytes: buildTestJpeg());
+      expect(transport.lastCall!.timeout, const Duration(seconds: 35));
+    });
+
     test('정상 응답을 품목·합계·통화로 정규화한다', () async {
       final FakeTransport transport = FakeTransport(
         (FakeTransportCall call) async =>

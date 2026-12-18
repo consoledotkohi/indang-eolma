@@ -8,9 +8,9 @@ Flutter 웹 빌드(`--dart-define=PLATFORM=toss`)를 앱인토스 WebView 미니
 
 | 경로 | 역할 |
 |---|---|
-| `apps-in-toss.config.ts` | 앱인토스 설정 (SDK 3.x). `appName`·WebView 옵션·토스 내비게이션 바·권한(`clipboard` read/write)·`webBundleDir: 'dist'` |
-| `src/bridge.ts` | JS 브리지 원본 — `Ads.initializeBanner`/`Ads.attachBanner`(배너), `File.saveBase64`(이미지 저장), `Share.sendMessage`(공유), `Clipboard.setText`/`getText`(클립보드) |
-| `scripts/bundle-bridge.mjs` | `src/bridge.ts` → `.generated/toss_bridge.js` (esbuild IIFE, 66KB) |
+| `apps-in-toss.config.ts` | 앱인토스 설정 (SDK 3.x). `appName`·WebView 옵션·토스 내비게이션 바·권한(`clipboard` read/write, `camera` access, `photos` read)·`webBundleDir: 'dist'` |
+| `src/bridge.ts` | JS 브리지 원본: `Ads.initializeBanner`/`Ads.attachBanner`(배너), `File.saveBase64`(이미지 저장), `Share.sendMessage`(공유), `Clipboard.setText`/`getText`(클립보드), `openCamera`/`fetchAlbumPhotos`(카메라·앨범) |
+| `scripts/bundle-bridge.mjs` | `src/bridge.ts` → `.generated/toss_bridge.js` (esbuild IIFE, 약 68KB) |
 | `scripts/build-web.mjs` | 브리지 번들 → `flutter build web --release --dart-define=PLATFORM=toss …` → `dist/` 조립 + `index.html`에 `toss_bridge.js` 태그 삽입 |
 | `package.json` | `npm run build` = `build:web` 후 `ait build` → `<appName>.ait` |
 
@@ -73,14 +73,14 @@ cd ../app && flutter analyze && flutter test
 | 카카오톡 공유 | 카카오 SDK(`ShareClient.shareDefault`) | `Share.sendMessage`(토스 네이티브 공유 시트) + 버튼/배지/fallback 문구를 `공유하기`·`토스 공유`로 바꿈. 카카오 SDK는 초기화하지 않음 | 앱인토스 WebView는 카카오톡 공유 SDK를 지원하지 않음(토스 딥링크·공유 시트만 제공) |
 | 이미지 저장(PNG) | 브라우저 Blob 다운로드(`<a download>`) / 모바일 파일 | `File.saveBase64`로 기기에 저장, SDK를 못 쓰는 미리보기 브라우저만 기존 다운로드로 폴백 | 토스 WebView(iOS)는 `blob:` 다운로드가 막힘(`Error opening URL: blob:…`) |
 | 정산 문구·계좌 복사 / 메모 붙여넣기 | Flutter 기본 클립보드 | `Clipboard.setText`·`getText`(토스 권한 동의 흐름) 먼저, 거부·실패 시 기본 클립보드로 폴백. `clipboard` read/write 권한을 설정에 선언 | 토스 SDK가 권한 동의 모달을 띄움. Web API 허용 범위이지만 SDK 권한 흐름을 우선함 |
-| 영수증 사진(`image_picker`) | 카메라·앨범 플러그인 / 웹 `<input type=file>` | **변경 없음** — Flutter 웹의 `<input type=file accept="image/*">`가 WebView 파일 선택기를 엽니다 | 앱인토스 문서·커뮤니티 답변: WebView 표준 Web API는 막지 않으며 `<input type="file">` 사용 가능(사진을 SDK `Device.getPhotos`/`openCamera`로 받아야 권한 모달이 뜨는 검수 기준은 input 태그 제외로 정리됨). 심사에서 요구하면 `Device` API 브리지를 추가하면 됨 |
+| 영수증 사진 | 카메라·앨범 플러그인 / 웹 `<input type=file>` | 토스 SDK `openCamera`·`fetchAlbumPhotos`에 `base64: true, maxWidth: 1600`으로 요청해 `PickedReceiptImage`로 넘김(`TossReceiptImagePicker`). 토스 WebView 밖(미리보기)이거나 SDK를 못 쓰면 기존 `image_picker`로 폴백 | 토스 앱 안에서는 HEIC·대용량 원본 대신 JPEG로 정리된 사진을 받고 권한 동의 모달도 SDK 흐름을 타게 함. `camera` access·`photos` read 권한을 설정에 선언 |
 | 내비게이션 바·안전영역 | 앱 자체 상단 바 | 토스 내비게이션 바는 WebView 바깥에 자동 표시(`withBackButton: false`, `withTitle: true`, `theme: 'light'`). 앱마다 자체 뒤로가기·상단 바가 있어 토스 뒤로가기와 겹치지 않게 함. 하단 안전영역은 `MediaQuery.viewPadding.bottom`(px)을 JS에 넘겨 DOM 배너 컨테이너의 아래 여백과 정확히 맞추고, 안쪽 앱의 bottom SafeArea 여백은 0으로 넘김(이중 여백 방지) | 토스 WebView의 safe area는 Android에서 `env()`와 어긋날 수 있어 Flutter가 읽은 값을 JS가 그대로 쓰게 함 |
 
 ## SDK 3.x 메모
 
 - 설정 파일은 `granite.config.ts`가 아니라 **`apps-in-toss.config.ts`**입니다(SDK 3.x에서 이름 변경, `web`·`brand.displayName`·`brand.icon` 제거 → 콘솔/`package.json`으로 이동).
 - 배너 API는 **`Ads.initializeBanner` → `Ads.attachBanner`**가 최신입니다. `TossAds.attachBanner`는 같은 함수의 deprecated 별칭이라 쓰지 않습니다.
-- `@apps-in-toss/web-framework@3.13.0`은 토스 앱 밖에서는 `window.__appsInTossConstants`가 없어 `isSupported()`조차 던지므로 `src/bridge.ts`가 전부 try/catch로 감싸 "미지원"을 돌려줍니다.
+- `@apps-in-toss/web-framework@3.13.0`은 토스 앱 밖에서는 `window.__appsInTossConstants`가 없어 `isSupported()`조차 던지므로 `src/bridge.ts`가 전부 try/catch로 감싸 "미지원"을 돌려줍니다. `openCamera`·`fetchAlbumPhotos`도 토스 WebView 밖에서는 던지므로 `supportsImagePick()`이 `__appsInTossConstants`와 `ReactNativeWebView`를 확인한 뒤에만 부릅니다.
 - `dist/index.html`의 `toss_bridge.js`는 `<head>` 끝에서 동기 실행되어 Flutter 부트스트랩보다 먼저 `window.IndangTossBridge`를 만듭니다.
 
 ## 아직 확인하지 못한 것
@@ -88,3 +88,4 @@ cd ../app && flutter analyze && flutter test
 - **실제 토스 앱(샌드박스/QR)에서의 배너 렌더·광고 노출·클릭**은 콘솔 앱 등록과 광고 그룹 ID 발급 전이라 미검증입니다. 로컬 브라우저에서는 `?aitPreview=1` 자리표시로 레이아웃만 확인했습니다.
 - **토스 계정·앱 이름**: 콘솔에 등록할 `appName`이 정해지면 `AIT_APP_NAME`을 그 값으로 바꿔 빌드해야 업로드됩니다.
 - iOS·Android 기기별 WebView `safe-area` 실측은 미확인입니다(Flutter `MediaQuery` 값을 그대로 전달하는 구조).
+- **실제 토스 앱에서의 `openCamera`·`fetchAlbumPhotos` 권한 모달과 촬영·앨범 선택 결과(`data:` URI 형식)**는 실기기 재확인이 필요합니다. 일반 브라우저 미리보기에서는 `supportsImagePick()`이 false라 기존 `image_picker` 경로로 동작합니다.

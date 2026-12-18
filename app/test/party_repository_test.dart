@@ -148,10 +148,10 @@ void main() {
       expect(repository.inProgress, isEmpty);
       expect(repository.settled, isEmpty);
       expect(await file.exists(), isTrue);
-      expect(SampleParties.build().length, 4);
+      expect(SampleParties.build().length, 1);
     });
 
-    test('seedSamples를 켜면 파일이 없을 때 샘플 모임 4건으로 시작한다', () async {
+    test('seedSamples를 켜면 파일이 없을 때 샘플 모임 1건으로 시작한다', () async {
       final Directory dir = await _tempDir();
       final File file = File('${dir.path}/parties.json');
 
@@ -161,10 +161,10 @@ void main() {
       );
       await repository.load();
 
-      expect(repository.parties.length, 4);
+      expect(repository.parties.length, 1);
       expect(repository.parties.first.title, '칭다오 2박3일 여행');
       expect(repository.inProgress.length, 1);
-      expect(repository.settled.length, 3);
+      expect(repository.settled.length, 0);
       expect(await file.exists(), isTrue);
     });
 
@@ -197,17 +197,17 @@ void main() {
       expect(repository.isInMemoryOnly, isTrue);
     });
 
-    test('샘플 복원은 목록을 샘플 4건으로 되돌린다', () async {
+    test('샘플 복원은 목록을 샘플 1건으로 되돌린다', () async {
       final PartyRepository repository = PartyRepository.memory(
         seedSamples: true,
       );
       await repository.load();
       await repository.upsert(_party('p1', '내 모임'));
-      expect(repository.parties.length, 5);
+      expect(repository.parties.length, 2);
 
       await repository.resetToSamples();
 
-      expect(repository.parties.length, 4);
+      expect(repository.parties.length, 1);
       expect(repository.parties.first.id, 'sample-chingdao');
       expect(repository.findById('p1'), isNull);
     });

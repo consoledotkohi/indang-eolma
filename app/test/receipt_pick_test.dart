@@ -10,9 +10,13 @@ import 'package:indang_eolma/core/scan/receipt_proxy_client.dart';
 import 'package:indang_eolma/core/scan/scan_quota.dart';
 import 'package:indang_eolma/core/state/party_controller.dart';
 import 'package:indang_eolma/core/storage/app_prefs.dart';
+import 'package:indang_eolma/core/toss/toss_bridge.dart';
+import 'package:indang_eolma/core/toss/toss_receipt_image_picker.dart';
+import 'package:indang_eolma/platform/app_platform.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'support/fake_image_picker.dart';
+import 'support/fake_toss_bridge.dart';
 import 'support/fake_transport.dart';
 import 'support/jpeg_fixture.dart';
 import 'support/pump_app.dart';
@@ -488,6 +492,219 @@ void main() {
           ),
         ),
       );
+    });
+  });
+
+  group('Commit 17: 토스 SDK 카메라·앨범 사진 선택', () {
+    test('SDK가 지원되면 앨범 사진을 받은 바이트 그대로 넘긴다', () async {
+      final Uint8List bytes = buildTestJpeg();
+      final FakeTossBridge bridge = FakeTossBridge(
+        supportsImagePick: true,
+        pickResult: TossImagePickResult(
+          status: TossImagePickStatus.picked,
+          bytes: bytes,
+          mimeType: 'image/jpeg',
+        ),
+      );
+      final FakeReceiptImagePicker fallback = FakeReceiptImagePicker(
+        image: pickedImage(buildTestPng(), mimeType: 'image/png'),
+      );
+      final TossReceiptImagePicker picker = TossReceiptImagePicker(
+        bridge: bridge,
+        fallback: fallback,
+      );
+
+      final PickedReceiptImage? picked = await picker.pick(
+        ReceiptImageSource.gallery,
+      );
+
+      expect(bridge.pickCalls, <TossImagePickSource>[
+        TossImagePickSource.album,
+      ]);
+      expect(fallback.calls, isEmpty);
+      expect(picked, isNotNull);
+      expect(picked!.bytes, same(bytes));
+      expect(picked.mimeType, 'image/jpeg');
+      expect(picked.source, ReceiptImageSource.gallery);
+    });
+
+    test('카메라 소스는 카메라 SDK를 부른다', () async {
+      final Uint8List bytes = buildTestJpeg();
+      final FakeTossBridge bridge = FakeTossBridge(
+        supportsImagePick: true,
+        pickResult: TossImagePickResult(
+          status: TossImagePickStatus.picked,
+          bytes: bytes,
+          mimeType: 'image/jpeg',
+        ),
+      );
+      final FakeReceiptImagePicker fallback = FakeReceiptImagePicker();
+      final TossReceiptImagePicker picker = TossReceiptImagePicker(
+        bridge: bridge,
+        fallback: fallback,
+      );
+
+      final PickedReceiptImage? picked = await picker.pick(
+        ReceiptImageSource.camera,
+      );
+
+      expect(bridge.pickCalls, <TossImagePickSource>[
+        TossImagePickSource.camera,
+      ]);
+      expect(fallback.calls, isEmpty);
+      expect(picked!.source, ReceiptImageSource.camera);
+    });
+
+    test('SDK를 지원하지 않으면 image_picker로 물러난다', () async {
+      final FakeTossBridge bridge = FakeTossBridge(supportsImagePick: false);
+      final FakeReceiptImagePicker fallback = FakeReceiptImagePicker(
+        image: pickedImage(buildTestJpeg()),
+      );
+      final TossReceiptImagePicker picker = TossReceiptImagePicker(
+        bridge: bridge,
+        fallback: fallback,
+      );
+
+      final PickedReceiptImage? picked = await picker.pick(
+        ReceiptImageSource.camera,
+      );
+
+      expect(bridge.pickCalls, isEmpty);
+      expect(fallback.calls, <ReceiptImageSource>[ReceiptImageSource.camera]);
+      expect(picked, isNotNull);
+    });
+
+    test('토스 SDK가 unsupported를 돌려주면 image_picker로 물러난다', () async {
+      final FakeTossBridge bridge = FakeTossBridge(
+        supportsImagePick: true,
+        pickResult: const TossImagePickResult(
+          status: TossImagePickStatus.unsupported,
+        ),
+      );
+      final FakeReceiptImagePicker fallback = FakeReceiptImagePicker(
+        image: pickedImage(buildTestJpeg()),
+      );
+      final TossReceiptImagePicker picker = TossReceiptImagePicker(
+        bridge: bridge,
+        fallback: fallback,
+      );
+
+      final PickedReceiptImage? picked = await picker.pick(
+        ReceiptImageSource.gallery,
+      );
+
+      expect(bridge.pickCalls, <TossImagePickSource>[
+        TossImagePickSource.album,
+      ]);
+      expect(fallback.calls, <ReceiptImageSource>[ReceiptImageSource.gallery]);
+      expect(picked, isNotNull);
+    });
+
+    test('사용자가 그냥 닫으면 null을 돌려주고 fallback을 부르지 않는다', () async {
+      final FakeTossBridge bridge = FakeTossBridge(supportsImagePick: true);
+      final FakeReceiptImagePicker fallback = FakeReceiptImagePicker(
+        image: pickedImage(buildTestJpeg()),
+      );
+      final TossReceiptImagePicker picker = TossReceiptImagePicker(
+        bridge: bridge,
+        fallback: fallback,
+      );
+
+      expect(await picker.pick(ReceiptImageSource.gallery), isNull);
+      expect(bridge.pickCalls, <TossImagePickSource>[
+        TossImagePickSource.album,
+      ]);
+      expect(fallback.calls, isEmpty);
+    });
+
+    test('카메라·사진 권한 거부는 사용자가 풀 수 있는 안내로 바꾼다', () async {
+      final FakeTossBridge cameraBridge = FakeTossBridge(
+        supportsImagePick: true,
+        pickResult: const TossImagePickResult(
+          status: TossImagePickStatus.cameraDenied,
+        ),
+      );
+      await expectLater(
+        TossReceiptImagePicker(bridge: cameraBridge)
+            .pick(ReceiptImageSource.camera),
+        throwsA(
+          isA<ReceiptImagePickException>().having(
+            (ReceiptImagePickException e) => e.message,
+            'message',
+            '카메라 권한이 없어요. 설정에서 카메라 접근을 허용해 주세요',
+          ),
+        ),
+      );
+
+      final FakeTossBridge photosBridge = FakeTossBridge(
+        supportsImagePick: true,
+        pickResult: const TossImagePickResult(
+          status: TossImagePickStatus.photosDenied,
+        ),
+      );
+      await expectLater(
+        TossReceiptImagePicker(bridge: photosBridge)
+            .pick(ReceiptImageSource.gallery),
+        throwsA(
+          isA<ReceiptImagePickException>().having(
+            (ReceiptImagePickException e) => e.message,
+            'message',
+            '사진 보관함 권한이 없어요. 설정에서 사진 접근을 허용해 주세요',
+          ),
+        ),
+      );
+    });
+
+    test('프록시가 못 읽는 형식이면 고르는 순간 안내한다', () async {
+      final FakeTossBridge bridge = FakeTossBridge(
+        supportsImagePick: true,
+        pickResult: TossImagePickResult(
+          status: TossImagePickStatus.picked,
+          bytes: _buildHeic(),
+          mimeType: 'image/heic',
+        ),
+      );
+      await expectLater(
+        TossReceiptImagePicker(bridge: bridge).pick(ReceiptImageSource.gallery),
+        throwsA(
+          isA<ReceiptImagePickException>().having(
+            (ReceiptImagePickException e) => e.message,
+            'message',
+            contains('JPEG나 PNG 사진을 골라 주세요'),
+          ),
+        ),
+      );
+    });
+
+    testWidgets('PLATFORM=toss에서는 토스 SDK로 고른 사진이 프록시로 전송된다', (
+      WidgetTester tester,
+    ) async {
+      useTallSurface(tester);
+      final FakeTossBridge bridge = FakeTossBridge(
+        supportsImagePick: true,
+        pickResult: TossImagePickResult(
+          status: TossImagePickStatus.picked,
+          bytes: buildTestJpeg(),
+          mimeType: 'image/jpeg',
+        ),
+      );
+      final FakeTransport transport = jsonTransport(successBody());
+      await pumpApp(
+        tester,
+        platform: AppPlatform.toss,
+        tossBridge: bridge,
+        receiptClient: _configuredClient(transport),
+      );
+
+      await _openSourceSheet(tester);
+      await tester.tap(find.byKey(const Key('receipt-source-gallery')));
+      await tester.pumpAndSettle();
+
+      expect(bridge.pickCalls, <TossImagePickSource>[
+        TossImagePickSource.album,
+      ]);
+      expect(transport.calls, 1);
+      expect(find.text('훠궈 영수증 · 3품목'), findsOneWidget);
     });
   });
 }

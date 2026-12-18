@@ -20,6 +20,7 @@ import 'core/toss/toss_banner_controller.dart';
 import 'core/toss/toss_banner_frame.dart';
 import 'core/toss/toss_bridge.dart';
 import 'core/toss/toss_bridge_scope.dart';
+import 'core/toss/toss_receipt_image_picker.dart';
 import 'features/onboarding/onboarding_gate.dart';
 import 'platform/app_platform.dart';
 import 'platform/app_platform_scope.dart';
@@ -111,8 +112,12 @@ class _IndangEolmaAppState extends State<IndangEolmaApp> {
   );
 
   /// 영수증 사진 선택기 — 주입이 없으면 실제 카메라·앨범을 연다.
+  /// 토스 빌드에서는 토스 SDK를 먼저 쓰고, 지원하지 않으면 image_picker로 물러난다.
   late final ReceiptImagePicker _imagePicker =
-      widget.imagePicker ?? PlatformReceiptImagePicker();
+      widget.imagePicker ??
+      (_platform.isToss
+          ? TossReceiptImagePicker(bridge: _tossBridge)
+          : PlatformReceiptImagePicker());
 
   /// 영수증 프록시 클라이언트 — 주입이 없으면 빌드 때 넣은 주소를 쓴다.
   late final ReceiptProxyClient _receiptClient =

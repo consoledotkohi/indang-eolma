@@ -58,10 +58,12 @@ class HomeScreen extends StatelessWidget {
                     for (final Party party in inProgress)
                       Padding(
                         padding: const EdgeInsets.only(bottom: 10),
-                        child: PartySummaryCard(
-                          key: Key('home-party-card-${party.id}'),
-                          party: party,
-                          onTap: () => _openParty(context, party),
+                        child: RepaintBoundary(
+                          child: PartySummaryCard(
+                            key: Key('home-party-card-${party.id}'),
+                            party: party,
+                            onTap: () => _openParty(context, party),
+                          ),
                         ),
                       ),
                   if (settled.isNotEmpty) ...<Widget>[
@@ -85,10 +87,15 @@ class HomeScreen extends StatelessWidget {
                                     thickness: 1,
                                     color: AppColors.divider,
                                   ),
-                                SettledPartyRow(
-                                  key: Key('home-settled-row-${settled[i].id}'),
-                                  party: settled[i],
-                                  onTap: () => _openParty(context, settled[i]),
+                                RepaintBoundary(
+                                  child: SettledPartyRow(
+                                    key: Key(
+                                      'home-settled-row-${settled[i].id}',
+                                    ),
+                                    party: settled[i],
+                                    onTap: () =>
+                                        _openParty(context, settled[i]),
+                                  ),
                                 ),
                               ],
                             ),
@@ -374,7 +381,7 @@ class HomeScreen extends StatelessWidget {
                           style: AppTypography.title,
                         ),
                         content: Text(
-                          '지금 목록이 예시 모임 4개로 바뀝니다. 지금까지 만든 모임은 사라져요.',
+                          '지금 목록이 예시 모임으로 바뀝니다. 지금까지 만든 모임은 사라져요.',
                           style: AppTypography.body.copyWith(
                             color: AppColors.textSecondary,
                           ),
@@ -424,7 +431,7 @@ class HomeScreen extends StatelessWidget {
                               ),
                               const SizedBox(height: 2),
                               Text(
-                                '예시 모임 4개를 목록에 불러와요',
+                                '예시 모임을 목록에 불러와요',
                                 style: AppTypography.captionSm.copyWith(
                                   color: AppColors.textTertiary,
                                   fontWeight: FontWeight.w500,
