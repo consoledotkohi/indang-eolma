@@ -65,3 +65,11 @@ lib/
 - **앱의 배지** — `core/scan/scan_quota.dart`가 한도·남은 횟수·문구를 들고, `ScanQuotaController`(ChangeNotifier)가 `ScanQuotaScope`로 화면에 내려간다. 지출 추가 시트의 영수증 스캔 카드에 `오늘 9/10회 남음` 배지, 검수 화면 미리보기 아래에 `오늘 남은 스캔 9/10회` 한 줄을 두었다. 한도를 다 쓰면 배지가 `오늘 한도 소진 · 내일 초기화`로 바뀌고 스캔 버튼이 잠긴다.
 - **세는 자리** — 프록시 주소가 있는 빌드에서는 응답의 `rateLimit`이 기준이다(서버가 센 값). 데모·오프라인처럼 호출이 없는 경우에는 앱이 로컬에서 한 번씩 세고, 응답이 오면 그 값으로 덮어쓴다. 오늘 쓴 횟수는 `settings.json`의 `scanQuota`에 날짜와 함께 남기므로 자정이 지나면 0회로 돌아간다.
 - **샘플 영수증도 1회** — 프록시 주소가 없는 데모에서 샘플 영수증으로 검수 화면을 열어도 1회로 센다. 배지·잠금이 실제로 동작하는 것을 시안 그대로 확인할 수 있게 하려는 것이고, 서버 호출은 없다.
+
+## ⑭ 앱인토스(토스 미니앱) 래퍼 · 배너 광고 (PLATFORM=toss)
+
+- **빌드 플래그 하나로 분기** — `platform/app_platform.dart`의 `AppPlatform`이 `--dart-define=PLATFORM=toss|web|app`(기본 `default`)을 읽는다. `PLATFORM=toss`일 때만 배너 슬롯·토스 공유·토스 저장·토스 클립보드가 켜지고, 일반 웹 데모(gh-pages)·모바일 앱 빌드는 기존 그대로다. `IndangEolmaApp(platform:, tossBridge:)`로 테스트가 플랫폼과 가짜 브리지를 주입한다.
+- **JS 브리지 어댑터** — `core/toss/toss_bridge.dart`(계약) + `toss_bridge_web.dart`(`window.IndangTossBridge`를 `dart:js_interop`로 호출) + `toss_bridge_stub.dart`(비웹 스텁). JS 원본과 `.ait` 빌드는 `../toss/`에 있다. `TossBridgeScope`가 앱의 브리지 하나를 화면 트리에 내려 배너·공유·클립보드가 같이 쓴다.
+- **배너 슬롯** — `core/toss/toss_banner_controller.dart`가 `TossBannerStatus(hidden|loading|visible)`를 들고, `core/toss/toss_banner_frame.dart`가 `MaterialApp.builder`에서 안쪽 앱을 아래 자리(**88px + `MediaQuery.viewPadding.bottom`**)만큼 `Column`으로 줄인다. 아래 안전영역은 배너가 차지하므로 안쪽 앱의 bottom `SafeArea` 여백은 0으로 넘긴다. 실제 배너는 JS가 화면 맨 아래(`position: fixed; bottom: 0`)에 만든 DOM 컨테이너(`#indang-toss-banner-shell`)가 이 자리 위에 덮고, 컨테이너의 아래 여백도 Flutter가 넘긴 px로 맞춘다.
+- **광고 실패 처리** — `onNoFill`·`onAdFailedToRender`·초기화 실패·미지원(토스 앱 5.241.0 미만 포함)이면 컨트롤러가 `hidden`으로 바뀌어 슬롯이 접히고 FAB·하단 버튼이 원래 자리로 돌아온다. 광고 그룹 ID는 `--dart-define=TOSS_AD_GROUP_ID`(기본 `ait-ad-test-banner-id` — 공식 테스트용 리스트형 배너 ID).
+- **토스 WebView에서 바뀌는 길** — `TossSettlementSharer`가 카카오 SDK 대신 `Share.sendMessage`를 쓰고, `receipt_storage_web.dart`는 토스 빌드에서 `File.saveBase64`로 PNG를 저장하며, `core/platform/app_clipboard.dart`는 토스 SDK 클립보드(권한 흐름)를 먼저 타고 기본 클립보드로 폴백한다. `image_picker`는 웹 `<input type=file>` 경로를 그대로 쓴다(앱인토스 WebView 표준 Web API 허용).

@@ -1,11 +1,12 @@
 import 'dart:async';
+import 'dart:typed_data';
 
-import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/engine/settlement_engine.dart';
 import '../../core/models/models.dart';
+import '../../core/platform/app_clipboard.dart';
 import '../../core/share/settlement_share_content.dart';
 import '../../core/share/settlement_share_scope.dart';
 import '../../core/share/settlement_sharer.dart';
@@ -13,10 +14,12 @@ import '../../core/state/party_controller.dart';
 import '../../core/state/party_scope.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_typography.dart';
+import '../../core/toss/toss_bridge_scope.dart';
 import '../../core/utils/exchange_rates.dart';
 import '../../core/utils/formatters.dart';
 import '../../core/utils/settlement_text.dart';
 import '../../core/widgets/status_badge.dart';
+import '../../platform/app_platform_scope.dart';
 import 'receipt_png.dart';
 import 'receipt_storage.dart';
 
@@ -58,11 +61,15 @@ class _ShareCardScreenState extends State<ShareCardScreen> {
   @override
   Widget build(BuildContext context) {
     final PartyController controller = PartyScope.of(context);
+    final bool isToss = AppPlatformScope.of(context).isToss;
     final Party? party = controller.partyById(widget.partyId);
     if (party == null) {
       return Scaffold(
         backgroundColor: AppColors.bg,
-        appBar: _ShareTopBar(onBack: () => Navigator.of(context).maybePop()),
+        appBar: _ShareTopBar(
+          isToss: isToss,
+          onBack: () => Navigator.of(context).maybePop(),
+        ),
         body: Center(
           child: Text(
             '모임을 찾을 수 없습니다',
@@ -79,7 +86,10 @@ class _ShareCardScreenState extends State<ShareCardScreen> {
     return Scaffold(
       backgroundColor: AppColors.bg,
       extendBodyBehindAppBar: false,
-      appBar: _ShareTopBar(onBack: () => Navigator.of(context).maybePop()),
+      appBar: _ShareTopBar(
+        isToss: isToss,
+        onBack: () => Navigator.of(context).maybePop(),
+      ),
       body: Stack(
         children: <Widget>[
           const _ReceiptBackdrop(),
@@ -116,7 +126,7 @@ class _ShareCardScreenState extends State<ShareCardScreen> {
                             ),
                           ),
                         ),
-                        const _ShareTip(),
+                        _ShareTip(isToss: isToss),
                       ],
                     ],
                   ),
@@ -125,12 +135,13 @@ class _ShareCardScreenState extends State<ShareCardScreen> {
                   _ShareButtons(
                     saving: _saving,
                     sharing: _sharing,
+                    isToss: isToss,
                     onShareKakao: () => unawaited(
                       _shareToKakao(party, result, rates, settledOn),
                     ),
                     onSaveImage: () => unawaited(_saveImage(party, settledOn)),
                     onCopyText: () =>
-                        _copyText(party, result, rates, settledOn),
+                        unawaited(_copyText(party, result, rates, settledOn)),
                   ),
               ],
             ),
@@ -167,6 +178,7 @@ class _ShareCardScreenState extends State<ShareCardScreen> {
     setState(() => _sharing = true);
     final SettlementSharer sharer = SettlementShareScope.of(context);
     final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
+    final bool isToss = AppPlatformScope.of(context).isToss;
     final SettlementShareContent content =
         SettlementShareContent.fromSettlement(
           party: party,
@@ -189,8 +201,8 @@ class _ShareCardScreenState extends State<ShareCardScreen> {
       messenger
         ..hideCurrentSnackBar()
         ..showSnackBar(
-          const SnackBar(
-            content: Text('카카오톡 공유 창을 열었어요'),
+          SnackBar(
+            content: Text(isToss ? '공유 창을 열었어요' : '카카오톡 공유 창을 열었어요'),
             behavior: SnackBarBehavior.floating,
           ),
         );
@@ -200,13 +212,14 @@ class _ShareCardScreenState extends State<ShareCardScreen> {
     final _FallbackAction? action = await _ShareFallbackSheet.show(
       context,
       outcome,
+      isToss: isToss,
     );
     if (action == null || !mounted) {
       return;
     }
     switch (action) {
       case _FallbackAction.copyText:
-        _copyText(party, result, rates, settledOn);
+        await _copyText(party, result, rates, settledOn);
       case _FallbackAction.saveImage:
         await _saveImage(party, settledOn);
     }
@@ -250,12 +263,12 @@ class _ShareCardScreenState extends State<ShareCardScreen> {
   }
 
   /// 영수증 전문을 클립보드로 — 카톡 입력창에 그대로 붙인다.
-  void _copyText(
+  Future<void> _copyText(
     Party party,
     SettlementResult result,
     Map<String, double> rates,
     DateTime settledOn,
-  ) {
+  ) async {
     final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
     final String text = SettlementText.receipt(
       party: party,
@@ -263,12 +276,21 @@ class _ShareCardScreenState extends State<ShareCardScreen> {
       rates: rates,
       settledOn: settledOn,
     );
-    unawaited(Clipboard.setData(ClipboardData(text: text)));
+    final bool copied = await copyTextToClipboard(
+      text,
+      platform: AppPlatformScope.of(context),
+      bridge: TossBridgeScope.maybeOf(context),
+    );
+    if (!mounted) {
+      return;
+    }
     messenger
       ..hideCurrentSnackBar()
       ..showSnackBar(
-        const SnackBar(
-          content: Text('정산 문구를 복사했어요'),
+        SnackBar(
+          content: Text(
+            copied ? '정산 문구를 복사했어요' : '복사하지 못했어요 · 길게 눌러 직접 복사해 주세요',
+          ),
           behavior: SnackBarBehavior.floating,
         ),
       );
@@ -288,7 +310,10 @@ class _ShareCardScreenState extends State<ShareCardScreen> {
 // ── 상단 바 · 배경 ───────────────────────────────────────────────────
 
 class _ShareTopBar extends StatelessWidget implements PreferredSizeWidget {
-  const _ShareTopBar({required this.onBack});
+  const _ShareTopBar({required this.isToss, required this.onBack});
+
+  /// 토스 미니앱 빌드 — 카톡 공유 대신 토스 공유 시트를 쓴다.
+  final bool isToss;
 
   final VoidCallback onBack;
 
@@ -314,7 +339,10 @@ class _ShareTopBar extends StatelessWidget implements PreferredSizeWidget {
             ),
             Text('공유 미리보기', style: AppTypography.titleSm),
             const Spacer(),
-            const StatusBadge(label: '카톡 공유', tone: BadgeTone.grey),
+            StatusBadge(
+              label: isToss ? '토스 공유' : '카톡 공유',
+              tone: BadgeTone.grey,
+            ),
             const SizedBox(width: 8),
           ],
         ),
@@ -1049,7 +1077,10 @@ class _DashPainter extends CustomPainter {
 // ── 하단 버튼 ────────────────────────────────────────────────────────
 
 class _ShareTip extends StatelessWidget {
-  const _ShareTip();
+  const _ShareTip({required this.isToss});
+
+  /// 토스 미니앱 빌드 — 카톡 대신 토스 공유 시트를 쓴다.
+  final bool isToss;
 
   @override
   Widget build(BuildContext context) {
@@ -1066,7 +1097,9 @@ class _ShareTip extends StatelessWidget {
           const SizedBox(width: 5),
           Flexible(
             child: Text(
-              '카톡으로 바로 보내거나, 이미지를 저장해 붙여 넣을 수 있어요',
+              isToss
+                  ? '공유하기로 보내거나, 이미지를 저장해 붙여 넣을 수 있어요'
+                  : '카톡으로 바로 보내거나, 이미지를 저장해 붙여 넣을 수 있어요',
               style: AppTypography.captionSm.copyWith(
                 fontSize: 10.5,
                 fontWeight: FontWeight.w600,
@@ -1084,6 +1117,7 @@ class _ShareButtons extends StatelessWidget {
   const _ShareButtons({
     required this.saving,
     required this.sharing,
+    required this.isToss,
     required this.onShareKakao,
     required this.onSaveImage,
     required this.onCopyText,
@@ -1091,6 +1125,10 @@ class _ShareButtons extends StatelessWidget {
 
   final bool saving;
   final bool sharing;
+
+  /// 토스 미니앱 빌드 — 공유 버튼 문구·색을 토스 공유 시트에 맞춘다.
+  final bool isToss;
+
   final VoidCallback onShareKakao;
   final VoidCallback onSaveImage;
   final VoidCallback onCopyText;
@@ -1116,18 +1154,30 @@ class _ShareButtons extends StatelessWidget {
                 key: const Key('share-kakao'),
                 onPressed: busy ? null : onShareKakao,
                 style: FilledButton.styleFrom(
-                  backgroundColor: _kakaoYellow,
-                  foregroundColor: _kakaoInk,
-                  disabledBackgroundColor: const Color(0xFFFFF3A8),
-                  disabledForegroundColor: const Color(0x99191600),
+                  // 토스 빌드는 카카오 브랜드 노랑 대신 앱 기본 파랑을 쓴다.
+                  backgroundColor: isToss ? AppColors.primary : _kakaoYellow,
+                  foregroundColor: isToss ? Colors.white : _kakaoInk,
+                  disabledBackgroundColor: isToss
+                      ? const Color(0xFFBBD5FB)
+                      : const Color(0xFFFFF3A8),
+                  disabledForegroundColor: isToss
+                      ? const Color(0xCCFFFFFF)
+                      : const Color(0x99191600),
                   elevation: 0,
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(16),
                   ),
                   textStyle: AppTypography.button.copyWith(fontSize: 15.5),
                 ),
-                icon: const Icon(Icons.chat_bubble_rounded, size: 18),
-                label: Text(sharing ? '카카오톡 여는 중' : '카카오톡으로 공유'),
+                icon: Icon(
+                  isToss ? Icons.ios_share_rounded : Icons.chat_bubble_rounded,
+                  size: 18,
+                ),
+                label: Text(
+                  isToss
+                      ? (sharing ? '공유 창 여는 중' : '공유하기')
+                      : (sharing ? '카카오톡 여는 중' : '카카오톡으로 공유'),
+                ),
               ),
             ),
             const SizedBox(height: 8),
@@ -1196,34 +1246,44 @@ enum _FallbackAction { copyText, saveImage }
 
 /// 카톡 공유를 열지 못했을 때 띄우는 안내 — 이유별 문구와 다른 길(문구 복사·이미지).
 class _ShareFallbackSheet extends StatelessWidget {
-  const _ShareFallbackSheet({required this.outcome});
+  const _ShareFallbackSheet({required this.outcome, required this.isToss});
 
   final ShareOutcome outcome;
 
+  /// 토스 미니앱 빌드 — "브라우저" 대신 토스 공유 창 기준 안내를 쓴다.
+  final bool isToss;
+
   static Future<_FallbackAction?> show(
     BuildContext context,
-    ShareOutcome outcome,
-  ) {
+    ShareOutcome outcome, {
+    required bool isToss,
+  }) {
     return showModalBottomSheet<_FallbackAction>(
       context: context,
       backgroundColor: AppColors.card,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
       ),
-      builder: (BuildContext context) => _ShareFallbackSheet(outcome: outcome),
+      builder: (BuildContext context) =>
+          _ShareFallbackSheet(outcome: outcome, isToss: isToss),
     );
   }
 
   String get _title => switch (outcome) {
     ShareOutcome.notInstalled => '카카오톡이 설치되어 있지 않아요',
-    ShareOutcome.unsupported => '이 브라우저에서는 카톡 공유가 안 열려요',
+    ShareOutcome.unsupported =>
+      isToss ? '지금은 공유 창을 열 수 없어요' : '이 브라우저에서는 카톡 공유가 안 열려요',
+    ShareOutcome.failed when isToss => '공유 창을 열지 못했어요',
     _ => '카카오톡 공유를 열지 못했어요',
   };
 
   String get _body => switch (outcome) {
     ShareOutcome.notInstalled =>
       '카카오톡을 설치한 뒤 다시 눌러 주세요.\n지금은 아래 방법으로도 보낼 수 있어요.',
-    ShareOutcome.unsupported => '휴대폰 카카오톡에서 열거나, 문구를 복사해 방에 붙여 넣어 주세요.',
+    ShareOutcome.unsupported =>
+      isToss
+          ? '아래 방법으로 문구를 복사하거나 이미지로 저장해 보내 주세요.'
+          : '휴대폰 카카오톡에서 열거나, 문구를 복사해 방에 붙여 넣어 주세요.',
     _ => '잠시 뒤 다시 눌러 보세요.\n아래 방법으로도 보낼 수 있어요.',
   };
 

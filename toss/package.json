@@ -1,0 +1,21 @@
+{
+  "name": "indang-eolma-ait",
+  "private": true,
+  "version": "0.1.0",
+  "description": "인당얼마 앱인토스(.ait) WebView 래퍼 — Flutter 웹 빌드 + @apps-in-toss/web-framework 브리지",
+  "scripts": {
+    "build:bridge": "node scripts/build-bridge.mjs",
+    "build:web": "node scripts/build-web.mjs",
+    "build:ait": "ait build",
+    "build": "npm run build:web && ait build",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@apps-in-toss/web-framework": "3.13.0"
+  },
+  "devDependencies": {
+    "esbuild": "^0.25.0",
+    "typescript": "^5.9.0",
+    "@types/node": "^22.0.0"
+  }
+}

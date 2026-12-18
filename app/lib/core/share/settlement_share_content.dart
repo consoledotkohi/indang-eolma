@@ -113,6 +113,22 @@ class SettlementShareContent {
   /// 카드 썸네일(없으면 글자만 있는 카드가 된다).
   final Uri? imageUrl;
 
+  /// 카톡 카드 대신 글 그대로 보낼 때 쓰는 평문 — 토스 공유 시트가 받는다.
+  ///
+  /// 카드와 같은 순서(제목 → 설명 → 송금 요약 → 합계 → 링크)로 적는다.
+  String toPlainText() {
+    final StringBuffer buffer = StringBuffer()
+      ..writeln(title)
+      ..writeln(description);
+    for (final SettlementShareItem item in items) {
+      buffer.writeln('${item.item} ${item.value}');
+    }
+    buffer
+      ..writeln('$sumLabel $sumValue')
+      ..writeln(linkUrl.toString());
+    return buffer.toString().trimRight();
+  }
+
   /// 카카오 SDK가 받는 피드 템플릿으로 바꾼다.
   ///
   /// 링크는 `web_url`·`mobile_web_url` 둘 다 같은 데모 주소다. 앱이 아직 마켓에

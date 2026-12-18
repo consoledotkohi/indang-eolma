@@ -4,16 +4,19 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/models/models.dart';
+import '../../core/platform/app_clipboard.dart';
 import '../../core/scan/text_memo_parser.dart';
 import '../../core/state/party_controller.dart';
 import '../../core/state/party_scope.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_typography.dart';
+import '../../core/toss/toss_bridge_scope.dart';
 import '../../core/utils/expense_utils.dart';
 import '../../core/utils/formatters.dart';
 import '../../core/widgets/app_card.dart';
 import '../../core/widgets/draft_restore_banner.dart';
 import '../../core/widgets/member_chip.dart';
+import '../../platform/app_platform_scope.dart';
 
 /// ③-c 메모·문자 일괄 추가 — 붙여넣은 여러 줄을 지출로 한 번에 넣는다.
 ///
@@ -293,8 +296,12 @@ class _MemoImportScreenState extends State<MemoImportScreen> {
 
   Future<void> _pasteFromClipboard() async {
     final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
-    final ClipboardData? data = await Clipboard.getData(Clipboard.kTextPlain);
-    final String text = data?.text?.trim() ?? '';
+    // 토스 미니앱 빌드에서는 토스 SDK 클립보드 권한 흐름을 먼저 타고, 못 쓰면 기본
+    // 클립보드로 넘어간다.
+    final String text = (await readTextFromClipboard(
+      platform: AppPlatformScope.of(context),
+      bridge: TossBridgeScope.maybeOf(context),
+    )).trim();
     if (!mounted) {
       return;
     }

@@ -1,20 +1,22 @@
 import 'dart:async';
 
-import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/engine/settlement_engine.dart';
+import '../../core/platform/app_clipboard.dart';
 import '../../core/models/models.dart';
 import '../../core/state/party_controller.dart';
 import '../../core/state/party_scope.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/app_typography.dart';
+import '../../core/toss/toss_bridge_scope.dart';
 import '../../core/utils/exchange_rates.dart';
 import '../../core/utils/formatters.dart';
 import '../../core/utils/settlement_text.dart';
 import '../../core/widgets/app_card.dart';
 import '../../core/widgets/status_badge.dart';
+import '../../platform/app_platform_scope.dart';
 import '../share_card/share_card_screen.dart';
 
 /// ④ 정산 결과 — 시안 `indang-design-4-settlement.png`.
@@ -125,15 +127,19 @@ class _SettlementScreenState extends State<SettlementScreen> {
               _TransferCard(
                 party: party,
                 result: result,
-                onCopyTransfers: () => _copy(
-                  SettlementText.transferDigest(party: party, result: result),
-                  '보낼 돈을 복사했어요',
+                onCopyTransfers: () => unawaited(
+                  _copy(
+                    SettlementText.transferDigest(party: party, result: result),
+                    '보낼 돈을 복사했어요',
+                  ),
                 ),
                 onCopyAccount: party.leaderAccount == null
                     ? null
-                    : () => _copy(
-                        SettlementText.accountLine(party) ?? '',
-                        '계좌번호를 복사했어요',
+                    : () => unawaited(
+                        _copy(
+                          SettlementText.accountLine(party) ?? '',
+                          '계좌번호를 복사했어요',
+                        ),
                       ),
                 onRoundingChange: (RoundingUnit unit) =>
                     unawaited(_changeRoundingUnit(party, unit)),
@@ -290,13 +296,26 @@ class _SettlementScreenState extends State<SettlementScreen> {
   }
 
   /// 클립보드 복사 + 스낵바.
-  void _copy(String text, String message) {
+  ///
+  /// 토스 미니앱 빌드에서는 토스 SDK 클립보드 권한 흐름을 먼저 타고, 못 쓰면 기본
+  /// 클립보드로 넘어간다([copyTextToClipboard]). 복사가 끝나야 스낵바를 띄운다.
+  Future<void> _copy(String text, String message) async {
     final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
-    unawaited(Clipboard.setData(ClipboardData(text: text)));
+    final bool copied = await copyTextToClipboard(
+      text,
+      platform: AppPlatformScope.of(context),
+      bridge: TossBridgeScope.maybeOf(context),
+    );
+    if (!mounted) {
+      return;
+    }
     messenger
       ..hideCurrentSnackBar()
       ..showSnackBar(
-        SnackBar(content: Text(message), behavior: SnackBarBehavior.floating),
+        SnackBar(
+          content: Text(copied ? message : '복사하지 못했어요 · 길게 눌러 직접 복사해 주세요'),
+          behavior: SnackBarBehavior.floating,
+        ),
       );
   }
 

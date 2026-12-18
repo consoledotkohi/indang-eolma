@@ -5,7 +5,9 @@ import 'package:indang_eolma/core/share/settlement_sharer.dart';
 import 'package:indang_eolma/core/state/party_controller.dart';
 import 'package:indang_eolma/core/storage/app_prefs.dart';
 import 'package:indang_eolma/core/storage/party_repository.dart';
+import 'package:indang_eolma/core/toss/toss_bridge.dart';
 import 'package:indang_eolma/main.dart';
+import 'package:indang_eolma/platform/app_platform.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// 테스트용 앱 실행 — 파일 없이 메모리 저장소로 띄운다.
@@ -25,6 +27,8 @@ Future<PartyController> pumpApp(
   ReceiptImagePicker? imagePicker,
   ReceiptProxyClient? receiptClient,
   SettlementSharer? sharer,
+  AppPlatform? platform,
+  TossBridge? tossBridge,
 }) async {
   final PartyController controller = PartyController(
     PartyRepository.memory(seedSamples: seedSamples),
@@ -37,6 +41,8 @@ Future<PartyController> pumpApp(
       imagePicker: imagePicker,
       receiptClient: receiptClient,
       settlementSharer: sharer,
+      platform: platform,
+      tossBridge: tossBridge,
     ),
   );
   await tester.pumpAndSettle();

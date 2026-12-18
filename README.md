@@ -101,13 +101,13 @@ Net < 0  →  보낼 돈
 | 앱 | Flutter 3.50 / Dart ^3.14.3, Material 3 위젯(`material_ui`), `flutter_svg`, `path_provider` |
 | 상태 관리 | Flutter 내장 `ChangeNotifier` + `InheritedNotifier` — 외부 상태 관리 패키지 없이 목록·저장 상태만 다룸 |
 | 로컬 저장 | 모바일은 앱 Documents 폴더의 JSON 파일(`parties.json` · `drafts.json` · `settings.json`), 웹은 `localStorage`. 임시 파일에 쓴 뒤 rename해서 앱이 중간에 종료돼도 파일이 잘리지 않음 |
-| 플랫폼 분기 | `dart:io`를 쓰는 파일은 `*_io.dart` / `*_web.dart` 두 벌로 두고 조건부 import로 선택. 저장 규칙은 `*_base.dart` 한 곳에 공유 |
+| 플랫폼 분기 | `dart:io`를 쓰는 파일은 `*_io.dart` / `*_web.dart` 두 벌로 두고 조건부 import로 선택. 저장 규칙은 `*_base.dart` 한 곳에 공유. 토스 미니앱 빌드는 브랜치 없이 `--dart-define=PLATFORM=toss`로만 갈림 |
 | 정산 · 환율 | 순수 Dart 함수(엔진) + 내장 고시 환율표. 네트워크 없이 동작 |
 | 영수증 AI | Google Gemini Flash-Lite (Vision) |
 | 프록시 | Cloudflare Workers + TypeScript, Wrangler 3, Node 22.6+ (테스트) |
-| 이미지 | `RepaintBoundary` 캡처 → PNG (모바일 파일 저장 / 웹 Blob 다운로드) |
+| 이미지 | `RepaintBoundary` 캡처 → PNG (모바일 파일 저장 / 웹 Blob 다운로드 / 토스 WebView는 `File.saveBase64`) |
 | 디자인 | Pretendard 5종 번들, 라이트 테마 토큰 기반 디자인 시스템, 숫자는 전부 `tabular-nums` |
-| 지원 환경 | iOS 15+, Android 8.0+(minSdk 26), Web |
+| 지원 환경 | iOS 15+, Android 8.0+(minSdk 26), Web, 앱인토스 WebView(`.ait` · `PLATFORM=toss`) |
 
 ## 저장소 구조
 
@@ -121,6 +121,8 @@ indang-eolma/
 │   │   │   ├── scan/          # EXIF 제거 · 프록시 클라이언트 · 메모 일괄 파서
 │   │   │   ├── storage/       # 모임 · 초안 · 설정 저장소 (모바일 파일 / 웹 localStorage)
 │   │   │   ├── state/         # PartyController · PartyScope
+│   │   │   ├── toss/          # 토스 WebView 브리지 — 배너 슬롯 · Controller · Frame
+│   │   │   ├── platform/      # 클립보드 래퍼(토스 SDK → 기본 클립보드 폴백)
 │   │   │   ├── theme/         # 색 · 타이포 · 테마 토큰
 │   │   │   ├── utils/         # 금액 포맷 · 환율표 · 정산 문구
 │   │   │   └── widgets/       # 카드 · 배지 · 참여자 칩 · 복구 배너
@@ -132,11 +134,16 @@ indang-eolma/
 │   │   │   ├── scan_review/   # 영수증 검수
 │   │   │   ├── settlement/    # 정산 결과 · 환율 · 절사
 │   │   │   └── share_card/    # 정산 영수증 · PNG 저장
-│   │   ├── platform/          # 앱 시작 묶음 (플랫폼별 저장소 선택)
+│   │   ├── platform/          # 앱 시작 묶음 (플랫폼별 저장소 선택) · AppPlatform(PLATFORM)
 │   │   └── main.dart
 │   ├── assets/                # 아이콘 SVG · Pretendard 폰트
 │   ├── test/                  # 정산 엔진 단위 테스트 · 위젯 테스트
 │   └── pubspec.yaml
+├── toss/                      # 앱인토스(.ait) WebView 래퍼 — SDK 3.x 설정 · JS 브리지 · 빌드 스크립트
+│   ├── apps-in-toss.config.ts # appName · webView · navigationBar · permissions · webBundleDir
+│   ├── src/bridge.ts          # Ads(배너) · File · Share · Clipboard → window.IndangTossBridge
+│   ├── scripts/               # build-bridge / build-web (flutter build web + dist 조립)
+│   └── README.md              # 토스 빌드·미리보기·플랫폼 분기 정리
 ├── proxy/                     # Cloudflare Workers — 영수증 파싱 프록시
 │   ├── src/index.ts           # 라우팅 · 토큰 · 크기 제한 · 한도 · Gemini 호출
 │   ├── src/receipt.ts         # 응답 정규화 · 프롬프트 (순수 함수)
@@ -155,6 +162,7 @@ indang-eolma/
 
 - Flutter 3.50 / Dart 3.14.3 이상
 - 프록시를 만질 때만 Node.js 22.6 이상
+- 토스 미니앱(`toss/`)을 빌드할 때만 Node.js 22 이상 (`@apps-in-toss/web-framework` 3.13)
 
 ### 앱
 
@@ -167,6 +175,24 @@ flutter run                # 기기 · 에뮬레이터
 flutter run -d chrome      # 웹
 flutter build web --release
 ```
+
+### 앱인토스(토스 미니앱 · `.ait`) 빌드
+
+브랜치는 나누지 않고 빌드 플래그(`--dart-define=PLATFORM=toss`)로만 갈립니다. `toss/`가 Flutter 웹 빌드를 감싸 `@apps-in-toss/web-framework` SDK를 붙이고 `.ait` 번들을 만듭니다.
+
+```bash
+cd toss
+npm install
+npm run build      # flutter build web(PLATFORM=toss) + dist 조립 + ait build → indang-eolma.ait
+```
+
+- 배너 광고 그룹 ID는 `TOSS_AD_GROUP_ID` 환경 변수로 주입합니다(발급 전에는 공식 테스트 ID `ait-ad-test-banner-id`).
+- 앱 이름은 `AIT_APP_NAME`(콘솔 등록 이름과 같아야 함). 기본값 `indang-eolma`.
+- `PLATFORM=toss` 빌드에서는 화면 아래 **88px + 아래 안전영역**에만 배너 슬롯이 생기고(광고가 못 붙으면 자동으로 접힘), 공유는 토스 공유 시트·이미지 저장은 `File.saveBase64`·클립보드는 토스 SDK 권한 흐름을 탑니다. 일반 웹·모바일 앱 빌드는 달라지는 것이 없습니다.
+- 토스 앱 없이 레이아웃만 보려면 `toss/dist`를 정적 서버로 열고 `?aitPreview=1`을 붙입니다(자리표시).
+- 설정은 SDK 3.x 기준 `apps-in-toss.config.ts`(예전 `granite.config.ts`), 배너 API는 `Ads.initializeBanner`·`Ads.attachBanner`(예전 `TossAds.attachBanner`)를 씁니다.
+
+자세한 내용은 [`toss/README.md`](toss/README.md)에 있습니다.
 
 ### 프록시
 
@@ -195,7 +221,8 @@ flutter run --dart-define=RECEIPT_PROXY_URL=https://<worker>.workers.dev
 
 | 대상 | 명령 | 내용 |
 |---|---|---|
-| 앱 | `cd app && flutter analyze && flutter test` | 정산 엔진(환율 3모드 · 절사 · 최소 송금 · 잔여 원 배분) 단위 테스트와 화면 위젯 테스트 18개 파일 (201개) |
+| 앱 | `cd app && flutter analyze && flutter test` | 정산 엔진(환율 3모드 · 절사 · 최소 송금 · 잔여 원 배분) 단위 테스트와 화면 위젯 테스트 21개 파일 (248개, 토스 배너·공유·클립보드 15개 포함) |
+| 토스 래퍼 | `cd toss && npm run typecheck` | JS 브리지 타입 검사 (`.ait` 빌드는 `npm run build` — 토스 앱에서의 광고 노출은 콘솔 등록 후 확인) |
 | 프록시 | `cd proxy && npm run check` | 응답 정규화 · 프롬프트 · 한도 · 라우팅 테스트 43개 (외부 네트워크 없이 실행) |
 
 ## 데이터 처리
@@ -208,6 +235,7 @@ flutter run --dart-define=RECEIPT_PROXY_URL=https://<worker>.workers.dev
 
 - 기획서 — [`docs/indang-eolma-wireframe-spec.pdf`](docs/indang-eolma-wireframe-spec.pdf)
 - 프록시 API — [`proxy/README.md`](proxy/README.md)
+- 앱인토스(토스 미니앱) 빌드 — [`toss/README.md`](toss/README.md)
 
 ## 라이선스
 

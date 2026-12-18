@@ -58,5 +58,9 @@ npm-debug.log*
 yarn-error.log*
 .tmp/
 
+# ---- 앱인토스 빌드 산출물 (.ait) ----
+toss/.generated/
+*.ait
+
 # ---- 로컬 개인 메모 ----
 *.local.*
