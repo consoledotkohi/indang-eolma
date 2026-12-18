@@ -15,13 +15,16 @@ import '../../core/state/receipt_proxy_scope.dart';
 import '../../core/state/scan_quota_controller.dart';
 import '../../core/state/scan_quota_scope.dart';
 import '../../core/theme/app_colors.dart';
-import '../../core/theme/app_typography.dart';
 import '../../core/utils/expense_utils.dart';
 import '../../core/utils/formatters.dart';
 import '../../core/widgets/draft_restore_banner.dart';
 import '../../core/widgets/scan_quota_badge.dart';
 import 'scan_review_sheets.dart';
 import 'scan_review_widgets.dart';
+import 'scan_review_items_card.dart';
+import 'scan_review_top_bar.dart';
+
+export 'scan_review_navigation.dart' show openScanReview, showScanPartyPicker;
 
 /// ③-b 영수증 스캔 검수 — 시안 `indang-design-3-scan-review.png`.
 ///
@@ -341,10 +344,10 @@ class _ScanReviewScreenState extends State<ScanReviewScreen> {
     final Party? party = PartyScope.maybeOf(context)?.partyById(widget.partyId);
     final ScanDraft? draft = _draft;
     if (party == null) {
-      return _MessageScaffold(message: '모임을 찾을 수 없습니다', onBack: _cancel);
+      return ScanMessageScaffold(message: '모임을 찾을 수 없습니다', onBack: _cancel);
     }
     if (_scanning) {
-      return _MessageScaffold(
+      return ScanMessageScaffold(
         message: '영수증을 읽는 중',
         onBack: _cancel,
         showProgress: true,
@@ -353,12 +356,12 @@ class _ScanReviewScreenState extends State<ScanReviewScreen> {
     if (draft == null) {
       final ScanQuota quota = _quota?.quota ?? const ScanQuota();
       if (_scanError == null && quota.isExhausted) {
-        return _MessageScaffold(
+        return ScanMessageScaffold(
           message: '오늘 스캔 ${quota.limit}회를 다 썼어요 · 내일 다시 채워져요',
           onBack: _cancel,
         );
       }
-      return _MessageScaffold(
+      return ScanMessageScaffold(
         message: _scanError ?? '영수증을 읽지 못했어요',
         onBack: _cancel,
         actions: <Widget>[
@@ -389,7 +392,7 @@ class _ScanReviewScreenState extends State<ScanReviewScreen> {
 
     return Scaffold(
       backgroundColor: AppColors.bg,
-      appBar: _ScanTopBar(onBack: _cancel),
+      appBar: ScanTopBar(onBack: _cancel),
       body: SafeArea(
         top: false,
         child: Column(
@@ -426,7 +429,7 @@ class _ScanReviewScreenState extends State<ScanReviewScreen> {
                   ),
                   const ScanNoticeBanner(),
                   const SizedBox(height: 11),
-                  _ItemsCard(
+                  ScanItemsCard(
                     draft: draft,
                     members: party.members,
                     nameController: _nameController,
@@ -715,296 +718,4 @@ class _ScanReviewScreenState extends State<ScanReviewScreen> {
     }
     Navigator.of(context).pop(expense);
   }
-}
-
-/// 검수 화면 상단 — 뒤로 · `영수증 확인` · `1 / 2` 단계 배지.
-class _ScanTopBar extends StatelessWidget implements PreferredSizeWidget {
-  const _ScanTopBar({required this.onBack});
-
-  final VoidCallback onBack;
-
-  @override
-  Size get preferredSize => const Size.fromHeight(56);
-
-  @override
-  Widget build(BuildContext context) {
-    return SizedBox(
-      height: 56,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 8),
-        child: Row(
-          children: <Widget>[
-            IconButton(
-              key: const Key('scan-review-back'),
-              onPressed: onBack,
-              tooltip: '뒤로',
-              icon: const Icon(
-                Icons.chevron_left,
-                size: 24,
-                color: AppColors.textPrimary,
-              ),
-            ),
-            const SizedBox(width: 2),
-            Text(
-              '영수증 확인',
-              style: AppTypography.titleSm.copyWith(fontSize: 16.5),
-            ),
-            const Spacer(),
-            Container(
-              height: 24,
-              padding: const EdgeInsets.symmetric(horizontal: 9),
-              margin: const EdgeInsets.only(right: 8),
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: AppColors.chipBg,
-                borderRadius: BorderRadius.circular(8),
-              ),
-              child: Text(
-                '1 / 2',
-                key: const Key('scan-review-step'),
-                style: AppTypography.captionSm.copyWith(
-                  fontSize: 11.5,
-                  color: const Color(0xFF6B7684),
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-/// 품목 카드 — 머리(세그먼트) + 줄들 + `+ 품목 직접 추가`.
-class _ItemsCard extends StatelessWidget {
-  const _ItemsCard({
-    required this.draft,
-    required this.members,
-    required this.nameController,
-    required this.nameFocus,
-    required this.amountController,
-    required this.amountFocus,
-    required this.onNameChanged,
-    required this.onAmountChanged,
-    required this.onEditItem,
-    required this.onEditParticipants,
-    required this.onToggleSplit,
-    required this.onAddItem,
-  });
-
-  final ScanDraft draft;
-  final List<Member> members;
-  final TextEditingController Function(ScanDraftItem item) nameController;
-  final FocusNode Function(ScanDraftItem item) nameFocus;
-  final TextEditingController Function(ScanDraftItem item) amountController;
-  final FocusNode Function(ScanDraftItem item) amountFocus;
-  final void Function(int index, String value) onNameChanged;
-  final void Function(int index, String value) onAmountChanged;
-  final ValueChanged<int> onEditItem;
-  final ValueChanged<int> onEditParticipants;
-  final ValueChanged<bool> onToggleSplit;
-  final VoidCallback onAddItem;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      decoration: BoxDecoration(
-        color: AppColors.card,
-        borderRadius: BorderRadius.circular(18),
-        boxShadow: const <BoxShadow>[
-          BoxShadow(
-            color: Color(0x0D191F28),
-            blurRadius: 2,
-            offset: Offset(0, 1),
-          ),
-        ],
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: Column(
-        children: <Widget>[
-          ScanItemsHeader(
-            itemCount: draft.items.length,
-            itemized: draft.itemized,
-            onChanged: onToggleSplit,
-          ),
-          for (int i = 0; i < draft.items.length; i++) ...<Widget>[
-            const Divider(height: 1, thickness: 1, color: AppColors.divider),
-            ScanItemRow(
-              key: Key('scan-item-row-${draft.items[i].id}'),
-              index: i,
-              item: draft.items[i],
-              members: members,
-              currency: draft.currency,
-              rate: draft.appliedRate,
-              itemized: draft.itemized,
-              nameController: nameController(draft.items[i]),
-              nameFocus: nameFocus(draft.items[i]),
-              amountController: amountController(draft.items[i]),
-              amountFocus: amountFocus(draft.items[i]),
-              onNameChanged: (String value) => onNameChanged(i, value),
-              onAmountChanged: (String value) => onAmountChanged(i, value),
-              onEdit: () => onEditItem(i),
-              onEditParticipants: () => onEditParticipants(i),
-            ),
-          ],
-          ScanAddItemRow(onTap: onAddItem),
-        ],
-      ),
-    );
-  }
-}
-
-/// 스캔 중 · 실패 · 모임 없음 안내 화면 — 상단 바는 그대로 두고 본문만 바꾼다.
-class _MessageScaffold extends StatelessWidget {
-  const _MessageScaffold({
-    required this.message,
-    required this.onBack,
-    this.showProgress = false,
-    this.actions = const <Widget>[],
-  });
-
-  final String message;
-  final VoidCallback onBack;
-  final bool showProgress;
-  final List<Widget> actions;
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: AppColors.bg,
-      appBar: _ScanTopBar(onBack: onBack),
-      body: Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: <Widget>[
-            if (showProgress) ...<Widget>[
-              const SizedBox(
-                width: 22,
-                height: 22,
-                child: CircularProgressIndicator(strokeWidth: 2.5),
-              ),
-              const SizedBox(height: 14),
-            ],
-            Text(
-              message,
-              textAlign: TextAlign.center,
-              style: AppTypography.body.copyWith(color: AppColors.textTertiary),
-            ),
-            if (actions.isNotEmpty) ...<Widget>[
-              const SizedBox(height: 10),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: actions,
-              ),
-            ],
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-/// 다른 화면에서 검수 화면을 연다 — 저장되면 그 [Expense]를 돌려준다.
-Future<Expense?> openScanReview(
-  BuildContext context,
-  Party party, {
-  Uint8List? imageBytes,
-  String? mimeType,
-  ReceiptScanResult? result,
-  ReceiptProxyClient? client,
-}) {
-  return Navigator.of(context).push(
-    ScanReviewScreen.route(
-      party.id,
-      imageBytes: imageBytes,
-      mimeType: mimeType,
-      result: result,
-      client: client,
-    ),
-  );
-}
-
-/// 홈처럼 모임을 아직 고르지 않은 곳에서 쓰는 모임 선택 시트.
-Future<Party?> showScanPartyPicker(BuildContext context, List<Party> parties) {
-  return showModalBottomSheet<Party>(
-    context: context,
-    backgroundColor: AppColors.card,
-    shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
-    ),
-    builder: (BuildContext context) {
-      return SafeArea(
-        top: false,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 10, 20, 16),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: <Widget>[
-              Center(
-                child: Container(
-                  width: 36,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: AppColors.border,
-                    borderRadius: BorderRadius.circular(2),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 16),
-              Text('어느 모임에 넣을까요?', style: AppTypography.title),
-              const SizedBox(height: 4),
-              Text(
-                '영수증 지출을 붙일 모임을 고르세요',
-                style: AppTypography.caption.copyWith(
-                  color: AppColors.textTertiary,
-                ),
-              ),
-              const SizedBox(height: 8),
-              for (final Party party in parties)
-                InkWell(
-                  key: Key('scan-pick-${party.id}'),
-                  borderRadius: BorderRadius.circular(12),
-                  onTap: () => Navigator.of(context).pop(party),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 12),
-                    child: Row(
-                      children: <Widget>[
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: <Widget>[
-                              Text(
-                                party.title,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: AppTypography.bodyStrong,
-                              ),
-                              const SizedBox(height: 2),
-                              Text(
-                                '${party.memberCount}명 · 지출 ${party.expenses.length}개',
-                                style: AppTypography.captionSm.copyWith(
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.w600,
-                                  color: AppColors.textTertiary,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        const Icon(
-                          Icons.chevron_right,
-                          size: 20,
-                          color: AppColors.textTertiary,
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-            ],
-          ),
-        ),
-      );
-    },
-  );
 }

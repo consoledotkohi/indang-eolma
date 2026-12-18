@@ -269,7 +269,7 @@ class _AddExpenseSheetState extends State<AddExpenseSheet> {
                   children: <Widget>[
                     for (final String currency in _currencies)
                       _Pill(
-                        label: _currencyLabel(currency),
+                        label: currencyLabel(currency),
                         selected: _currency == currency,
                         onTap: () => setState(() {
                           _currency = currency;
@@ -417,17 +417,6 @@ class _AddExpenseSheetState extends State<AddExpenseSheet> {
       ),
     );
   }
-}
-
-String _currencyLabel(String currency) {
-  return switch (currency) {
-    CurrencyCodes.krw => '원',
-    CurrencyCodes.cny => 'CNY',
-    CurrencyCodes.jpy => 'JPY',
-    CurrencyCodes.twd => 'TWD',
-    CurrencyCodes.usd => 'USD',
-    _ => currency,
-  };
 }
 
 class _FieldLabel extends StatelessWidget {

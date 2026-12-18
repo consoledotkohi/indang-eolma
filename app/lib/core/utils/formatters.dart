@@ -72,3 +72,29 @@ String formatRate(double rate) {
       '${formatThousands(int.parse(parts.first))}.${parts[1]}';
   return negative ? '-$joined' : joined;
 }
+
+
+/// 통화 코드의 화면 표기 - 원화는 `원`, 그 밖에는 통화 코드 그대로.
+///
+/// 입력칸 접미사(`suffixText`)처럼 금액 뒤에 짧게 붙이는 자리에 쓴다.
+/// `KRW` → `원`, `CNY` → `CNY`.
+String currencyLabel(String currency) {
+  return switch (currency) {
+    CurrencyCodes.krw => '원',
+    CurrencyCodes.cny => 'CNY',
+    CurrencyCodes.jpy => 'JPY',
+    CurrencyCodes.twd => 'TWD',
+    CurrencyCodes.usd => 'USD',
+    _ => currency,
+  };
+}
+
+
+/// 파일 이름에 붙이는 날짜. `2026.12.02` → `20261202`.
+///
+/// 점 대신 붙여 쓴 여덟 자리라 정렬이 쉽고 경로에 부담이 없다.
+String formatCompactDate(DateTime date) {
+  final String month = date.month.toString().padLeft(2, '0');
+  final String day = date.day.toString().padLeft(2, '0');
+  return '${date.year}$month$day';
+}

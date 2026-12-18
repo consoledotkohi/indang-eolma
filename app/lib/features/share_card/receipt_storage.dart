@@ -22,9 +22,7 @@ String receiptFileName({required String title, required DateTime date}) {
       .trim()
       .replaceAll(RegExp(r'[^\p{L}\p{N}]+', unicode: true), '-')
       .replaceAll(RegExp(r'^-+|-+$'), '');
-  final String stamp =
-      '${date.year}${date.month.toString().padLeft(2, '0')}'
-      '${date.day.toString().padLeft(2, '0')}';
+  final String stamp = formatCompactDate(date);
   final String base = safe.isEmpty ? '모임' : safe;
   return '정산영수증-$base-$stamp.png';
 }
