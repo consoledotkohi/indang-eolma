@@ -1,8 +1,12 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
 import 'core/license/app_licenses.dart';
 import 'core/scan/receipt_image_picker.dart';
 import 'core/scan/receipt_proxy_client.dart';
+import 'core/share/settlement_share_scope.dart';
+import 'core/share/settlement_sharer.dart';
 import 'core/state/party_controller.dart';
 import 'core/state/party_scope.dart';
 import 'core/state/receipt_image_picker_scope.dart';
@@ -22,6 +26,9 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   // 번들 폰트(Pretendard) 라이선스를 Flutter 라이선스 목록에 더한다.
   AppLicenses.register();
+  // 카카오 SDK는 첫 공유 때도 초기화되지만, 버튼을 누른 순간 기다리지 않도록
+  // 여기서 미리 깨워 둔다(실패해도 앱 시작을 막지 않는다).
+  unawaited(ensureKakaoSdkReady());
   final AppServices services = await createAppServices();
   runApp(
     IndangEolmaApp(controller: services.controller, prefs: services.prefs),
@@ -37,6 +44,7 @@ class IndangEolmaApp extends StatefulWidget {
     this.scanQuota,
     this.imagePicker,
     this.receiptClient,
+    this.settlementSharer,
   });
 
   /// 모임 목록 상태(저장소 포함).
@@ -53,6 +61,9 @@ class IndangEolmaApp extends StatefulWidget {
 
   /// 영수증 프록시 클라이언트(테스트 주입용). 없으면 빌드 환경 변수를 읽는다.
   final ReceiptProxyClient? receiptClient;
+
+  /// 정산 공유 구현(테스트 주입용). 없으면 카카오 SDK 공유를 쓴다.
+  final SettlementSharer? settlementSharer;
 
   @override
   State<IndangEolmaApp> createState() => _IndangEolmaAppState();
@@ -95,13 +106,16 @@ class _IndangEolmaAppState extends State<IndangEolmaApp> {
           picker: _imagePicker,
           child: ReceiptProxyScope(
             client: _receiptClient,
-            child: MaterialApp(
-              title: '인당얼마',
-              debugShowCheckedModeBanner: false,
-              // 기획서 v1.1: 라이트 모드 고정. 기기 다크 모드 설정을 따르지 않는다.
-              theme: AppTheme.light,
-              themeMode: ThemeMode.light,
-              home: OnboardingGate(prefs: widget.prefs),
+            child: SettlementShareScope(
+              sharer: widget.settlementSharer ?? const KakaoSettlementSharer(),
+              child: MaterialApp(
+                title: '인당얼마',
+                debugShowCheckedModeBanner: false,
+                // 기획서 v1.1: 라이트 모드 고정. 기기 다크 모드 설정을 따르지 않는다.
+                theme: AppTheme.light,
+                themeMode: ThemeMode.light,
+                home: OnboardingGate(prefs: widget.prefs),
+              ),
             ),
           ),
         ),

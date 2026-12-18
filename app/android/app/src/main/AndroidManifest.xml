@@ -9,6 +9,12 @@
         android:label="인당얼마"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
+        <!-- 카카오톡 공유: 카톡이 돌려주는 응답을 받을 커스텀 스킴.
+             `kakao` + 네이티브 앱 키(카카오 디벨로퍼스 인당얼마) = kakao662c1f9e7f4de516f4e096256e3018ff.
+             값은 lib/core/share/kakao_app_config.dart의 nativeAppKey와 같아야 한다. -->
+        <meta-data
+            android:name="com.kakao.sdk.AppKey"
+            android:value="662c1f9e7f4de516f4e096256e3018ff" />
         <activity
             android:name=".MainActivity"
             android:exported="true"
@@ -30,6 +36,14 @@
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
+            <!-- 카카오 SDK가 카톡 공유 후 돌아올 때 여는 스킴 -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <data android:scheme="kakao662c1f9e7f4de516f4e096256e3018ff"
+                      android:host="oauth"/>
+            </intent-filter>
         </activity>
         <!-- Don't delete the meta-data below.
              This is used by the Flutter tool to generate GeneratedPluginRegistrant.java -->
@@ -46,6 +60,17 @@
         <intent>
             <action android:name="android.intent.action.PROCESS_TEXT"/>
             <data android:mimeType="text/plain"/>
+        </intent>
+        <!-- 카카오톡 설치 여부 확인(isKakaoTalkSharingAvailable)과 공유 실행.
+             Android 11+에서는 이 선언이 없으면 카톡이 깔려 있어도 없는 것으로 보인다. -->
+        <package android:name="com.kakao.talk"/>
+        <intent>
+            <action android:name="android.intent.action.VIEW"/>
+            <data android:scheme="kakaolink"/>
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.VIEW"/>
+            <data android:scheme="kakaokompassauth"/>
         </intent>
     </queries>
 </manifest>

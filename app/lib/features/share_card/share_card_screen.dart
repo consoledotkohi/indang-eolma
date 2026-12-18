@@ -6,6 +6,9 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/engine/settlement_engine.dart';
 import '../../core/models/models.dart';
+import '../../core/share/settlement_share_content.dart';
+import '../../core/share/settlement_share_scope.dart';
+import '../../core/share/settlement_sharer.dart';
 import '../../core/state/party_controller.dart';
 import '../../core/state/party_scope.dart';
 import '../../core/theme/app_colors.dart';
@@ -20,9 +23,12 @@ import 'receipt_storage.dart';
 /// ⑤ 공유 미리보기 — 시안 `indang-design-5-share-card.png`.
 ///
 /// 영수증 종이 카드를 [RepaintBoundary]로 감싸 두고, `이미지 저장`을 누르면 그 영역만
-/// 고해상도 PNG로 구워 앱 Documents 폴더에 둔다([captureBoundaryPng]). 네이티브 공유
-/// 플러그인 없이도 카톡에 붙일 이미지와 문구를 만들 수 있게, PNG 생성·파일 저장·
-/// 클립보드 문구를 각각 따로 떼어 두었다(테스트 가능).
+/// 고해상도 PNG로 구워 앱 Documents 폴더에 둔다([captureBoundaryPng]).
+///
+/// `카카오톡으로 공유`는 카카오 SDK(`ShareClient.shareDefault` + 피드 템플릿)로 같은
+/// 내용을 카드 한 장으로 보낸다. 카톡이 없거나 브라우저가 못 열면 조용히 실패하지 않고
+/// [ShareOutcome]에 맞는 안내 시트를 띄워 문구 복사·이미지 저장으로 넘겨 준다.
+/// 공유 구현은 [SettlementShareScope]로 내려와, 테스트는 가짜 구현을 꽂아 확인한다.
 class ShareCardScreen extends StatefulWidget {
   const ShareCardScreen({super.key, required this.partyId});
 
@@ -45,6 +51,9 @@ class _ShareCardScreenState extends State<ShareCardScreen> {
   final GlobalKey _receiptKey = GlobalKey(debugLabel: 'share-receipt');
 
   bool _saving = false;
+
+  /// 카카오톡 공유를 준비하는 동안 버튼을 잠근다(연타로 카톡이 두 번 열리지 않게).
+  bool _sharing = false;
 
   @override
   Widget build(BuildContext context) {
@@ -115,6 +124,10 @@ class _ShareCardScreenState extends State<ShareCardScreen> {
                 if (result != null)
                   _ShareButtons(
                     saving: _saving,
+                    sharing: _sharing,
+                    onShareKakao: () => unawaited(
+                      _shareToKakao(party, result, rates, settledOn),
+                    ),
                     onSaveImage: () => unawaited(_saveImage(party, settledOn)),
                     onCopyText: () =>
                         _copyText(party, result, rates, settledOn),
@@ -138,6 +151,64 @@ class _ShareCardScreenState extends State<ShareCardScreen> {
       return null;
     } on ArgumentError {
       return null;
+    }
+  }
+
+  /// 정산 카드를 카카오톡으로 보낸다 — 성공하면 안내, 실패하면 fallback 시트.
+  Future<void> _shareToKakao(
+    Party party,
+    SettlementResult result,
+    Map<String, double> rates,
+    DateTime settledOn,
+  ) async {
+    if (_sharing) {
+      return;
+    }
+    setState(() => _sharing = true);
+    final SettlementSharer sharer = SettlementShareScope.of(context);
+    final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
+    final SettlementShareContent content =
+        SettlementShareContent.fromSettlement(
+          party: party,
+          result: result,
+          settledOn: settledOn,
+        );
+
+    ShareOutcome outcome;
+    try {
+      outcome = await sharer.share(content);
+    } on Object {
+      outcome = ShareOutcome.failed;
+    }
+    if (!mounted) {
+      return;
+    }
+    setState(() => _sharing = false);
+
+    if (outcome == ShareOutcome.shared) {
+      messenger
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          const SnackBar(
+            content: Text('카카오톡 공유 창을 열었어요'),
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+      return;
+    }
+
+    final _FallbackAction? action = await _ShareFallbackSheet.show(
+      context,
+      outcome,
+    );
+    if (action == null || !mounted) {
+      return;
+    }
+    switch (action) {
+      case _FallbackAction.copyText:
+        _copyText(party, result, rates, settledOn);
+      case _FallbackAction.saveImage:
+        await _saveImage(party, settledOn);
     }
   }
 
@@ -243,7 +314,7 @@ class _ShareTopBar extends StatelessWidget implements PreferredSizeWidget {
             ),
             Text('공유 미리보기', style: AppTypography.titleSm),
             const Spacer(),
-            const StatusBadge(label: '카톡 이미지', tone: BadgeTone.grey),
+            const StatusBadge(label: '카톡 공유', tone: BadgeTone.grey),
             const SizedBox(width: 8),
           ],
         ),
@@ -995,7 +1066,7 @@ class _ShareTip extends StatelessWidget {
           const SizedBox(width: 5),
           Flexible(
             child: Text(
-              '카톡방에 붙여 넣으면 이미지와 정산 문구가 함께 전송돼요',
+              '카톡으로 바로 보내거나, 이미지를 저장해 붙여 넣을 수 있어요',
               style: AppTypography.captionSm.copyWith(
                 fontSize: 10.5,
                 fontWeight: FontWeight.w600,
@@ -1012,16 +1083,25 @@ class _ShareTip extends StatelessWidget {
 class _ShareButtons extends StatelessWidget {
   const _ShareButtons({
     required this.saving,
+    required this.sharing,
+    required this.onShareKakao,
     required this.onSaveImage,
     required this.onCopyText,
   });
 
   final bool saving;
+  final bool sharing;
+  final VoidCallback onShareKakao;
   final VoidCallback onSaveImage;
   final VoidCallback onCopyText;
 
+  /// 카톡 공유 버튼 색 — 카카오 브랜드 노랑(검정 글자).
+  static const Color _kakaoYellow = Color(0xFFFEE500);
+  static const Color _kakaoInk = Color(0xFF191600);
+
   @override
   Widget build(BuildContext context) {
+    final bool busy = saving || sharing;
     return Padding(
       padding: const EdgeInsets.fromLTRB(22, 14, 22, 12),
       child: SafeArea(
@@ -1033,33 +1113,181 @@ class _ShareButtons extends StatelessWidget {
               width: double.infinity,
               height: 52,
               child: FilledButton.icon(
-                key: const Key('share-save-image'),
-                onPressed: saving ? null : onSaveImage,
+                key: const Key('share-kakao'),
+                onPressed: busy ? null : onShareKakao,
                 style: FilledButton.styleFrom(
-                  backgroundColor: AppColors.primary,
-                  foregroundColor: Colors.white,
-                  disabledBackgroundColor: AppColors.primarySoft,
+                  backgroundColor: _kakaoYellow,
+                  foregroundColor: _kakaoInk,
+                  disabledBackgroundColor: const Color(0xFFFFF3A8),
+                  disabledForegroundColor: const Color(0x99191600),
                   elevation: 0,
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(16),
                   ),
                   textStyle: AppTypography.button.copyWith(fontSize: 15.5),
                 ),
-                icon: const Icon(Icons.image_outlined, size: 18),
-                label: Text(saving ? '이미지 만드는 중' : '이미지 저장'),
+                icon: const Icon(Icons.chat_bubble_rounded, size: 18),
+                label: Text(sharing ? '카카오톡 여는 중' : '카카오톡으로 공유'),
               ),
             ),
             const SizedBox(height: 8),
+            Row(
+              children: <Widget>[
+                Expanded(
+                  child: SizedBox(
+                    height: 46,
+                    child: OutlinedButton.icon(
+                      key: const Key('share-save-image'),
+                      onPressed: busy ? null : onSaveImage,
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: AppColors.textSecondary,
+                        backgroundColor: AppColors.card,
+                        side: BorderSide.none,
+                        padding: const EdgeInsets.symmetric(horizontal: 8),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                        textStyle: AppTypography.button.copyWith(
+                          fontSize: 13.5,
+                        ),
+                      ),
+                      icon: const Icon(Icons.image_outlined, size: 17),
+                      label: Text(saving ? '만드는 중' : '이미지 저장'),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: SizedBox(
+                    height: 46,
+                    child: OutlinedButton.icon(
+                      key: const Key('share-copy-text'),
+                      onPressed: busy ? null : onCopyText,
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: AppColors.textSecondary,
+                        backgroundColor: AppColors.card,
+                        side: BorderSide.none,
+                        padding: const EdgeInsets.symmetric(horizontal: 8),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                        textStyle: AppTypography.button.copyWith(
+                          fontSize: 13.5,
+                        ),
+                      ),
+                      icon: const Icon(Icons.content_copy, size: 15),
+                      label: const Text('문구 복사'),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+// ── 카톡 공유가 안 될 때 ───────────────────────────────────────────
+
+/// fallback 시트에서 고른 다음 동작.
+enum _FallbackAction { copyText, saveImage }
+
+/// 카톡 공유를 열지 못했을 때 띄우는 안내 — 이유별 문구와 다른 길(문구 복사·이미지).
+class _ShareFallbackSheet extends StatelessWidget {
+  const _ShareFallbackSheet({required this.outcome});
+
+  final ShareOutcome outcome;
+
+  static Future<_FallbackAction?> show(
+    BuildContext context,
+    ShareOutcome outcome,
+  ) {
+    return showModalBottomSheet<_FallbackAction>(
+      context: context,
+      backgroundColor: AppColors.card,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+      ),
+      builder: (BuildContext context) => _ShareFallbackSheet(outcome: outcome),
+    );
+  }
+
+  String get _title => switch (outcome) {
+    ShareOutcome.notInstalled => '카카오톡이 설치되어 있지 않아요',
+    ShareOutcome.unsupported => '이 브라우저에서는 카톡 공유가 안 열려요',
+    _ => '카카오톡 공유를 열지 못했어요',
+  };
+
+  String get _body => switch (outcome) {
+    ShareOutcome.notInstalled =>
+      '카카오톡을 설치한 뒤 다시 눌러 주세요.\n지금은 아래 방법으로도 보낼 수 있어요.',
+    ShareOutcome.unsupported => '휴대폰 카카오톡에서 열거나, 문구를 복사해 방에 붙여 넣어 주세요.',
+    _ => '잠시 뒤 다시 눌러 보세요.\n아래 방법으로도 보낼 수 있어요.',
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    return SafeArea(
+      top: false,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(20, 10, 20, 18),
+        child: Column(
+          key: const Key('share-fallback'),
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            Center(
+              child: Container(
+                width: 36,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: AppColors.border,
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+            ),
+            const SizedBox(height: 18),
+            Row(
+              children: <Widget>[
+                Container(
+                  width: 34,
+                  height: 34,
+                  decoration: const BoxDecoration(
+                    color: AppColors.chipBg,
+                    shape: BoxShape.circle,
+                  ),
+                  child: const Icon(
+                    Icons.chat_bubble_rounded,
+                    size: 17,
+                    color: AppColors.textTertiary,
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(child: Text(_title, style: AppTypography.titleSm)),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Text(
+              _body,
+              style: AppTypography.captionSm.copyWith(
+                fontWeight: FontWeight.w600,
+                height: 1.5,
+                color: AppColors.textTertiary,
+              ),
+            ),
+            const SizedBox(height: 16),
             SizedBox(
-              width: double.infinity,
               height: 50,
-              child: OutlinedButton.icon(
-                key: const Key('share-copy-text'),
-                onPressed: onCopyText,
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: AppColors.textSecondary,
-                  backgroundColor: AppColors.card,
-                  side: BorderSide.none,
+              child: FilledButton.icon(
+                key: const Key('share-fallback-copy'),
+                onPressed: () =>
+                    Navigator.of(context).pop(_FallbackAction.copyText),
+                style: FilledButton.styleFrom(
+                  backgroundColor: AppColors.primary,
+                  foregroundColor: Colors.white,
+                  elevation: 0,
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(16),
                   ),
@@ -1067,6 +1295,40 @@ class _ShareButtons extends StatelessWidget {
                 ),
                 icon: const Icon(Icons.content_copy, size: 16),
                 label: const Text('정산 문구 복사'),
+              ),
+            ),
+            const SizedBox(height: 8),
+            SizedBox(
+              height: 48,
+              child: OutlinedButton.icon(
+                key: const Key('share-fallback-save'),
+                onPressed: () =>
+                    Navigator.of(context).pop(_FallbackAction.saveImage),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: AppColors.textSecondary,
+                  backgroundColor: AppColors.chipBg,
+                  side: BorderSide.none,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                  textStyle: AppTypography.button.copyWith(fontSize: 14),
+                ),
+                icon: const Icon(Icons.image_outlined, size: 17),
+                label: const Text('이미지 저장'),
+              ),
+            ),
+            const SizedBox(height: 4),
+            SizedBox(
+              height: 44,
+              child: TextButton(
+                key: const Key('share-fallback-close'),
+                onPressed: () => Navigator.of(context).pop(),
+                child: Text(
+                  '닫기',
+                  style: AppTypography.label.copyWith(
+                    color: AppColors.textTertiary,
+                  ),
+                ),
               ),
             ),
           ],

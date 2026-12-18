@@ -19,6 +19,9 @@ dependencies:
   # 영수증 사진을 카메라 촬영·앨범 선택으로 받기 위한 플러그인.
   # iOS는 Info.plist의 NSCameraUsageDescription·NSPhotoLibraryUsageDescription이 있어야 열린다.
   image_picker: ^1.2.4
+  # 카카오톡 공유 — `ShareClient.shareDefault(FeedTemplate)`로 정산 카드를 보낸다.
+  # 네이티브 앱 키(Android/iOS)·JavaScript 키(웹)만 쓰고 REST API 키는 쓰지 않는다.
+  kakao_flutter_sdk_share: ^2.1.0
 
 dev_dependencies:
   flutter_test:

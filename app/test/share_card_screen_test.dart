@@ -70,7 +70,7 @@ void main() {
       await _openShareCard(tester);
 
       expect(find.text('공유 미리보기'), findsOneWidget);
-      expect(find.text('카톡 이미지'), findsOneWidget);
+      expect(find.text('카톡 공유'), findsOneWidget);
       expect(find.text('받는 사람에게 이렇게 보여요'), findsOneWidget);
       expect(find.text('[인당얼마]'), findsOneWidget);
       expect(find.text('정산 영수증'), findsOneWidget);
